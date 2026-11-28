@@ -183,7 +183,7 @@ export default function App() {
                 </span>
               ) : source === "real" ? (
                 <span id="real-reason" className="real-reason" data-testid="real-on-hint">
-                  REAL mode: the Real run panel below talks to your PingFederate and door (act.sub case). Hold and scope cases stay simulated.
+                  REAL mode: only the act.sub probe is real, and only when you press Run the real probe in the panel below (your PingFederate and door). Every other case is still simulated.
                 </span>
               ) : null}
             </>}

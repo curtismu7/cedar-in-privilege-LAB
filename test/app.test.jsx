@@ -90,6 +90,10 @@ describe("the page", () => {
     expect(text).toMatch(/Only the act\.sub probe is real, and only when you press Run the real probe/);
     expect(text).toMatch(/every other case is still simulated/);
     expect(text).not.toMatch(/hold and scope/i);
+    const hint = screen.getByTestId("real-on-hint").textContent;
+    expect(hint).toMatch(/only the act\.sub probe is real, and only when you press Run the real probe/);
+    expect(hint).toMatch(/Every other case is still simulated/);
+    expect(hint).not.toMatch(/hold and scope/i);
   });
 
   it("shows no modal until /api/info has answered, so a Real lab never flashes MOCK, and none when it fails", async () => {
