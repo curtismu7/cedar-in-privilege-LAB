@@ -165,5 +165,6 @@ test('story: no console screenshot is tracked, and the assets folder is ignored 
   try {
     tracked = execFileSync('git', ['ls-files', '--', 'video/assets', '*.jpg', '*.jpeg', '*.png'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
   } catch { /* no git here: the ignore rule above still ran */ }
-  if (tracked) assert.deepEqual(tracked, []);
+  // The Ping mark the standard's spinner shows is the one image the lab ships (a vendored brand asset, pinned by test/agent-run-pins.test.js), not a screenshot.
+  if (tracked) assert.deepEqual(tracked.filter((f) => f !== 'web/public/branding/ping-logo.png'), []);
 });

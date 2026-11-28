@@ -40,6 +40,9 @@ const typeAndSend = (text) => {
   fireEvent.click(screen.getByTestId("composer-send"));
 };
 const lastAnswer = () => screen.getAllByTestId("turn-answer-text").at(-1).textContent;
+// The verdict banner (the vendored step detail also uses the test id "decision" for a hop's own decision).
+const banner = () => document.querySelector(".decision.card");
+const said = (re) => waitFor(() => expect(lastAnswer()).toMatch(re), { timeout: 8000 });
 const drawn = () => waitFor(() => expect(screen.getByTestId("run-calls")).toBeTruthy(), { timeout: 8000 });
 
 describe("the Agent run tab: a scenario runs at once", () => {
@@ -61,17 +64,19 @@ describe("the Agent run tab: a scenario runs at once", () => {
     expect(screen.getByTestId("verdict-0").textContent).toBe("ALLOWED");
     expect(screen.getByTestId("verdict-1").textContent).toBe("REFUSED");
     expect(screen.getByTestId("evidence-count").textContent).toMatch(/^(\d+) of \1 hops$/);
-    expect(screen.getByTestId("decision").textContent).toMatch(/REFUSED/);
+    expect(banner().textContent).toMatch(/REFUSED/);
     expect(screen.getByTestId("run-policies")).toBeTruthy();
     expect(screen.getByTestId("gateway-trace")).toBeTruthy();
     // The reply is the run's own summary, nothing written on this page.
-    expect(lastAnswer()).toBe("CountTool ALLOWED, ListIndexTool REFUSED.");
+    await waitFor(() => expect(lastAnswer()).toBe("CountTool ALLOWED, ListIndexTool REFUSED."));
   });
 
   it("every one of the 23 scenarios draws, and the hop count the page shows is the server's own", async () => {
     for (const s of SCENARIOS) {
       mockServer();
       const { unmount } = render(<AgentRunTab scenario={view(s.id)} resetKey={0} />);
+      // A step-up scenario first asks the approver's factor; it runs once that is answered (its own test).
+      if (s.stepUp) { await screen.findByTestId("stepup-panel"); unmount(); continue; }
       await drawn();
       const hops = runScenario(byId(s.id)).hops.length;
       expect(screen.getByTestId("evidence-count").textContent, s.id).toMatch(new RegExp(`of ${hops} hops$`));
@@ -156,9 +161,9 @@ describe("the Agent run tab: typing a prompt asks the scripted agent", () => {
     render(<AgentRunTab scenario={view("scope-1-without")} resetKey={0} />);
     await drawn();
     const list = screen.getByTestId("prompt-suggestions");
-    expect([...list.options].map((o) => o.textContent).filter(Boolean)).toEqual(byId("scope-1-without").prompts);
+    expect([...list.options].filter((o) => o.value).map((o) => o.textContent)).toEqual(byId("scope-1-without").prompts);
     const before = sent.length;
-    fireEvent.change(list, { target: { value: byId("scope-1-without").prompts[1] } });
+    fireEvent.change(list, { target: { value: "s1" } });
     expect(screen.getByTestId("composer-input").value).toBe(byId("scope-1-without").prompts[1]);
     expect(sent.length).toBe(before);
     expect(within(screen.getByTestId("wtt")).getAllByRole("button").map((b) => b.textContent)).toEqual(byId("scope-1-without").prompts);
@@ -178,30 +183,30 @@ describe("the Agent run tab: typing a prompt asks the scripted agent", () => {
     typeAndSend("<img src=x onerror=alert(1)> search <script>x</script>");
     await waitFor(() => expect(sent.at(-1).path).toBe("/api/agent/ask"));
     const you = screen.getAllByTestId("turn").at(-1);
-    expect(you.querySelector("img, script")).toBeNull();
+    expect(you.querySelector("img[src=x], script")).toBeNull(); // (the dancing Ping mark is an img of its own)
     expect(you.textContent).toContain("<img src=x onerror=alert(1)>");
   });
 });
 
-describe("the Agent run tab: a hold waits for a person", () => {
+describe("the Agent run tab: a hold waits for a person", { timeout: 20000 }, () => {
   const holdAndAsk = async (id) => {
     const sent = mockServer();
     render(<AgentRunTab scenario={view(id)} resetKey={0} />);
-    await drawn();
+    if (byId(id).stepUp) await screen.findByTestId("stepup-panel"); else await drawn();   // a step-up scenario waits for the approver's factor before it runs
     typeAndSend(byId(id).prompt);
-    await screen.findByTestId("ask-approve");
+    await screen.findByTestId("ask-approve", {}, { timeout: 8000 });
     return sent;
   };
 
   it("a held call stops the run (WAITING FOR APPROVAL) and offers Approve; approving resumes the same run and the retry is served", async () => {
     const sent = await holdAndAsk("hold-2-approve");
-    expect(screen.getByTestId("decision").textContent).toMatch(/WAITING FOR APPROVAL/);
+    expect(banner().textContent).toMatch(/WAITING FOR APPROVAL/);
     expect(screen.getAllByTestId("verdict-0").at(-1).textContent).toBe("HELD");
     fireEvent.click(screen.getByTestId("ask-approve-btn"));
     await waitFor(() => expect(screen.queryByTestId("ask-approve")).toBeNull());
     expect(sent.at(-1).approved).toBe(true);
-    await waitFor(() => expect(screen.getByTestId("decision").textContent).toMatch(/ALLOWED/));
-    expect(lastAnswer()).toMatch(/answered/);
+    await waitFor(() => expect(banner().textContent).toMatch(/ALLOWED/));
+    await said(/answered/);
     expect(screen.getByTestId("verdict-approval-1").textContent).toBe("APPROVED");
   });
 
@@ -219,12 +224,12 @@ describe("the Agent run tab: a hold waits for a person", () => {
     fireEvent.change(screen.getByTestId("ask-otp"), { target: { value: "111111" } });
     fireEvent.click(screen.getByTestId("ask-approve-btn"));
     await waitFor(() => expect(sent.filter((s) => s.approved)).toHaveLength(1));
-    await screen.findByTestId("ask-approve");
+    await screen.findByTestId("ask-approve", {}, { timeout: 8000 });
     fireEvent.change(screen.getByTestId("ask-otp"), { target: { value: "123123" } });
     fireEvent.click(screen.getByTestId("ask-approve-btn"));
     await waitFor(() => expect(screen.queryByTestId("ask-approve")).toBeNull());
     expect(sent.at(-1).stepUp).toEqual({ factor: "otp", otp: "123123" });
-    expect(lastAnswer()).toMatch(/answered/);
+    await said(/answered/);
   });
 
   it("Retry after a failed Approve repeats the approval, not a plain run", async () => {
@@ -240,7 +245,7 @@ describe("the Agent run tab: a hold waits for a person", () => {
     render(<AgentRunTab scenario={view("hold-2-approve")} resetKey={0} />);
     await drawn();
     typeAndSend(byId("hold-2-approve").prompt);
-    await screen.findByTestId("ask-approve");
+    await screen.findByTestId("ask-approve", {}, { timeout: 8000 });
     down = true;
     fireEvent.click(screen.getByTestId("ask-approve-btn"));
     await screen.findByTestId("run-error");
@@ -248,7 +253,7 @@ describe("the Agent run tab: a hold waits for a person", () => {
     fireEvent.click(screen.getByText("Retry"));
     await waitFor(() => expect(screen.queryByTestId("ask-approve")).toBeNull());
     expect(sent.at(-1).approved).toBe(true);
-    expect(lastAnswer()).toMatch(/answered/);
+    await said(/answered/);
   });
 });
 

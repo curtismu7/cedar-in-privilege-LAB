@@ -52,7 +52,7 @@ Tab order: Agent run (`#agent`, default when the hash is empty) | Tour (`#flow`)
 Porting FlowSim to @xyflow/react; a real Cedar engine; Real-mode changes; new cases; deploying (needs the owner's go in this conversation).
 
 ## Protected / must not break
-Mock/Real toggle and `/api/info` (rule 26); `/api/run` and `/api/agent/ask` old fields; "a prompt cannot change a policy, token or verdict"; netguard; the 131 web and the server tests (updated only where the DOM moved); no AI attribution; gh account curtismu7.
+Mock/Real toggle and `/api/info` (rule 26); `/api/run` and `/api/agent/ask` old fields; "a prompt cannot change a policy, token or verdict"; netguard; the 131 web and the server tests (updated only where the DOM moved); no AI attribution.
 
 ## Verification plan
 `air-test . -- npm test` (fall back to local and say so), browser drive with Playwright through the lab-proxy URL (desktop, 375, dark), `take.py` rehearsal then the film, then an independent `/code-review` of the diff. No deploy, pin or merge until the owner says go.
