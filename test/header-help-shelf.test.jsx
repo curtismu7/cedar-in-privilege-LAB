@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +18,8 @@ beforeAll(() => {
   if (!HTMLElement.prototype.hasPointerCapture) HTMLElement.prototype.hasPointerCapture = () => false;
   if (!HTMLElement.prototype.releasePointerCapture) HTMLElement.prototype.releasePointerCapture = () => {};
 });
+// The mode modal owns the keyboard while it is open (Escape closes it, not the dialog behind it), so these tests start with it already dismissed.
+beforeEach(() => { try { sessionStorage.setItem("cip-mode-seen-mock", "1"); } catch { /* none */ } });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const pkgVersion = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).version;
@@ -116,6 +118,7 @@ describe("Shelf link", () => {
     for (const shelf of [{ shelfUrl: null }, null]) {
       const err = errors();
       stubFetch(shelf);
+      sessionStorage.clear();   // this one waits for the modal, so the page must open it
       const { unmount } = render(<App />);
       const menu = within(await screen.findByTestId("top-menu"));
       await waitFor(() => expect(screen.getByTestId("mode-modal")).toBeTruthy());

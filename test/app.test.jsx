@@ -62,6 +62,8 @@ const pick = async (name) => fireEvent.click(await screen.findByRole("button", {
 const ran = () => waitFor(() => expect(screen.getByTestId("run-result")).toBeTruthy(), { timeout: 8000 });
 
 describe("the page", () => {
+  beforeEach(() => { try { sessionStorage.clear(); } catch { /* none */ } });
+
   it("opens on a modal that says MOCK, in one short line, and closes on Got it without coming back this session", async () => {
     mockFetch();
     sessionStorage.clear();
@@ -79,13 +81,33 @@ describe("the page", () => {
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("the modal says REAL, and that hold and scope stay simulated, when the lab runs in Real", async () => {
-    sessionStorage.clear();
+  it("the modal says REAL, that only the act.sub probe is real (on the button) and that every other case stays simulated, when the lab runs in Real", async () => {
     mockFetch({ source: "real" });
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
-    expect(screen.getByTestId("mode-modal").textContent).toMatch(/REAL/);
-    expect(screen.getByTestId("mode-modal").textContent).toMatch(/hold and scope cases stay simulated/);
+    const text = screen.getByTestId("mode-modal").textContent;
+    expect(text).toMatch(/REAL/);
+    expect(text).toMatch(/Only the act\.sub probe is real, and only when you press Run the real probe/);
+    expect(text).toMatch(/every other case is still simulated/);
+    expect(text).not.toMatch(/hold and scope/i);
+  });
+
+  it("shows no modal until /api/info has answered, so a Real lab never flashes MOCK, and none when it fails", async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    mockFetch({ source: "real" });
+    const inner = global.fetch;
+    global.fetch = (path, opts) => (path === "/api/info" ? gate.then(() => inner(path, opts)) : inner(path, opts));
+    render(<App />);
+    await screen.findByTestId("intro");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    release();
+    await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
+    cleanup();
+    mockFetch({ fail: (path) => (path === "/api/info" ? "reject" : undefined) });
+    render(<App />);
+    await screen.findByTestId("load-error");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
   it("renders the shared TopMenu in the header, with mode, theme, presenter and Reset", async () => {
@@ -284,7 +306,7 @@ describe("the page", () => {
     expect(calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 
-  it("presenter mode shows the talk-track line and keeps the simulation banner", async () => {
+  it("presenter mode shows the talk-track line and the mode modal stays on the page", async () => {
     mockFetch();
     render(<App />);
     fireEvent.click(await screen.findByTestId("presenter"));

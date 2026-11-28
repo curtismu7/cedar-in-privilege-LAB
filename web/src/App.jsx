@@ -24,7 +24,7 @@ const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null
 const STORY_PREFIX = "cip";
 const MODE_LINES = {
   mock: "Everything on this page is simulated: a mock token and a mock door. The door is not a Cedar engine and decides nothing real.",
-  real: "The act.sub case runs against your PingFederate and door. The hold and scope cases stay simulated; the door is not a Cedar engine and decides nothing real for them.",
+  real: "Only the act.sub probe is real, and only when you press Run the real probe (your PingFederate and door); every other case is still simulated by a mock door that is not a Cedar engine and decides nothing real.",
 };
 // Cedar's own public pages (links only: this lab never calls them).
 const CEDAR_SITE = "https://www.cedarpolicy.com/";
@@ -240,7 +240,7 @@ export default function App() {
           </div>
         </div>
       </main>
-      <ModeModal mode={source} lines={MODE_LINES} suppress={storyOn} storageKey="cip-mode" />
+      <ModeModal mode={info.data ? source : null} lines={MODE_LINES} suppress={storyOn} storageKey="cip-mode" />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={TALK_TRACK} />
 
