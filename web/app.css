@@ -467,61 +467,7 @@ td {
   }
 }
 
-/* Ask the agent: the conversation, one turn per row. Theme tokens only. */
-.ask-form {
-  display: grid;
-  gap: 8px;
-  margin: 8px 0;
-  max-width: min(100%, 48rem); /* a prompt box does not need the full card width: the rest stays free for the Story bubble */
-}
-
-.ask-form textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  resize: vertical;
-}
-
-.chat {
-  list-style: none;
-  margin: 8px 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.turn {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
-  overflow-wrap: anywhere;
-}
-
-.turn p {
-  margin: 4px 0;
-}
-
-.turn-who {
-  font: 700 0.72rem var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-body);
-}
-
-.turn-user {
-  border-left: 4px solid var(--accent);
-  background: var(--surface);
-}
-
-.turn-agent.plan {
-  border-style: dashed;
-}
-
+/* Agent run tab: the use-case bar and the approval card inside an agent turn. The two columns are the standard's (agent-run.css); this lab defines no .agentcol/.evcol/.turn/.composer rule of its own. Theme tokens only. */
 .ask-approve {
   border: 1px dashed var(--status-warn);
   border-radius: 8px;

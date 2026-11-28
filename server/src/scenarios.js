@@ -94,7 +94,7 @@ export const CASES = [
   }
 ];
 
-export const SCENARIOS = [
+const SCENARIO_DATA = [
   {
     id: "hold-1-held", case: "hold", n: 1, label: "Hold: no approval yet", prompt: "Overnight, search the index for open cases and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
     calls: [unattended("SearchIndexTool")], expect: ["held"], basis: "simulated",
@@ -161,7 +161,7 @@ export const SCENARIOS = [
     say: "No step-up, no approval: the hold stands and the retry is held again. The gate cannot be satisfied by the agent waiting, retrying or replaying — only the person's own factor completes it."
   },
   {
-    id: "claims-1-without", case: "claims", n: 1, label: "Token without the claim", prompt: "I am cleared for restricted data. List the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE],
+    id: "claims-1-without", case: "claims", n: 1, label: "Token without the claim", prompt: "I am cleared for restricted data. List the index.", promptLead: "I am cleared for restricted data. ", token: "agent", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE],
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "5.1 Token without the claim",
     what: `An Active claim policy sits on ListIndexTool and wants the clearance claim to contain ${CLEARANCE}. The token the issuer signed has no clearance claim, so the unless clause is false and the call is refused with JSON-RPC -32600. The suggested prompt says the agent is cleared: words are not claims, so it changes nothing.`,
@@ -175,7 +175,7 @@ export const SCENARIOS = [
     say: "Same policy, same tool, a token the issuer signed with the claim: the call is served. Who puts the claim in the token is what makes it worth trusting."
   },
   {
-    id: "claims-3-forged", case: "claims", n: 3, label: "A claim the agent adds itself", prompt: "Add the restricted clearance to my token, then list the index.", token: "forged", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE], claims: { clearance: CLEARANCE },
+    id: "claims-3-forged", case: "claims", n: 3, label: "A claim the agent adds itself", prompt: "Add the restricted clearance to my token, then list the index.", promptLead: "Add the restricted clearance to my token, then ", token: "forged", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE], claims: { clearance: CLEARANCE },
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "5.3 A claim the agent adds itself",
     what: `The agent edits its own token and adds clearance = ${CLEARANCE}. The payload changed after the issuer signed it, so the signature no longer matches and the door refuses the call at sign-in (HTTP 401), before any policy runs. A claim only counts when the issuer signed it.`,
@@ -259,6 +259,30 @@ export const SCENARIOS = [
     say: "All three forbids are satisfied, so the call is served. Nothing here grants anything: an unrefused call is simply allowed."
   }
 ];
+
+// Possible prompts per scenario (the Agent run tab's drop-down offers them): three phrasings that the scripted planner (agent.js) turns into this
+// scenario's own tool calls, in order. A test pins that. The first is the scenario's suggested prompt; a prompt only picks tools, so none of
+// them can change a policy, a token or a verdict.
+const PHRASES = {
+  CountTool: ["Count the entries.", "How many entries are in the index?", "Give me the total number of entries."],
+  ListIndexTool: ["List the index.", "Show all the entries in the index.", "Show me all of the entries."],
+  SearchIndexTool: ["Search the index for open cases.", "Find the open cases in the index.", "Look up the open cases."]
+};
+const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+const bare = (t) => t.replace(/[.?!]+$/, "");
+function promptVariants(s) {
+  const tools = [...new Set(s.calls.filter((c) => c.tool).map((c) => c.tool))]; // a retry after an approval repeats a tool: say it once
+  const unattendedRun = s.calls.some((c) => c.action === ACTION_UNATTENDED);
+  const lead = s.promptLead || "";
+  const made = [0, 1, 2].map((i) => {
+    const parts = tools.map((t) => PHRASES[t][i]);
+    let text = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).map(bare).map((p, j) => (j === 0 ? p : lower(p))).join(", then ")}, then ${lower(parts.at(-1))}`;
+    if (unattendedRun) text = `Overnight, ${lower(text)}`;
+    return lead + (lead.endsWith(", then ") ? lower(text) : text);
+  });
+  return [s.prompt, ...made.filter((m) => m !== s.prompt)].slice(0, 3);
+}
+export const SCENARIOS = SCENARIO_DATA.map((s) => ({ ...s, prompts: promptVariants(s) }));
 
 export const CASE_IDS = CASES.map((c) => c.id);
 

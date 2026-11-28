@@ -11,12 +11,15 @@
 const INTRO = '[data-testid=intro]';
 const BANNER = '[data-testid=sim-banner]';
 const SCEN = (id) => `[data-testid=scenario-${id}]`;
-const RESULT = '[data-testid=flow-sim]';
+// A run's result is drawn in the Agent run tab's evidence column; its hop count ("nothing run yet" / "8 of 8 hops") is always on the page, so a bubble
+// that points at it is never left waiting for a run that cannot happen.
+const RESULT = '[data-testid=evidence-count]';
 const SETUP = '[data-testid=setup-guide]';
 const ISISNOT = '[data-testid=is-is-not]';
 const EVID = '[data-testid=evidence]';
-const ASK_PROMPT = '[data-testid=ask-prompt]';
-const ASK_SEND = '[data-testid=ask-send]';
+const ASK_PROMPT = '[data-testid=composer-input]';
+// The first "What to type" chip is the active scenario's suggested prompt: pressing it sends that prompt to the agent.
+const ASK_SEND = '[data-testid=wtt] .wtt__chip';
 const ASK_APPROVE = '[data-testid=ask-approve-btn]';
 const ASK_CALLS = '[data-testid=ask-calls]';
 
