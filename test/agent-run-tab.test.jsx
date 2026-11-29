@@ -411,3 +411,67 @@ describe("the Agent run tab: review findings", () => {
     expect(screen.getByTestId("run-calls").hidden).toBe(true);
   });
 });
+
+describe("the Agent run tab: the page follows the newest turn", () => {
+  // jsdom has no layout: give the conversation a view of y 100..1000 (it runs on below the fold of an 800px-high window) and the newest turn a position.
+  function layout(turn) {
+    const proto = Element.prototype;
+    const orig = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function () {
+      const box = (top, bottom) => ({ top, bottom, height: bottom - top, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} });
+      if (this.getAttribute && this.getAttribute("data-testid") === "conversation") return box(100, 1000);
+      if (this.classList && this.classList.contains("turn") && this.matches(":last-child")) return box(turn.top, turn.bottom);
+      return box(0, 0);
+    };
+    return () => { proto.getBoundingClientRect = orig; };
+  }
+  const withWindow = (calm, fn) => {
+    const old = { h: window.innerHeight, sb: window.scrollBy, mm: window.matchMedia };
+    const calls = [];
+    window.innerHeight = 800;
+    window.scrollBy = (o) => calls.push(o);
+    window.matchMedia = () => ({ matches: calm });
+    return fn(calls).finally(() => { window.innerHeight = old.h; window.scrollBy = old.sb; window.matchMedia = old.mm; });
+  };
+  const run = async () => {
+    mockServer();
+    render(<AgentRunTab scenario={view("scope-1-without")} resetKey={0} />);
+    await drawn();
+  };
+
+  it("a reply below the fold scrolls the page down to it, smoothly", async () => {
+    const undo = layout({ top: 650, bottom: 900 });
+    try {
+      await withWindow(false, async (calls) => {
+        await run();
+        const down = calls.filter((c) => c.top > 0);
+        expect(down.length).toBeGreaterThan(0);
+        expect(down.at(-1)).toEqual({ top: 900 - 800 + 16, behavior: "smooth" });
+      });
+    } finally { undo(); }
+  });
+
+  it("a visitor who asks for less motion gets an instant scroll", async () => {
+    const undo = layout({ top: 650, bottom: 900 });
+    try {
+      await withWindow(true, async (calls) => {
+        await run();
+        expect(calls.filter((c) => c.top > 0).at(-1).behavior).toBe("auto");
+      });
+    } finally { undo(); }
+  });
+
+  it("a reply already on screen does not move the page", async () => {
+    const undo = layout({ top: 300, bottom: 500 });
+    try {
+      await withWindow(false, async (calls) => { await run(); expect(calls).toEqual([]); });
+    } finally { undo(); }
+  });
+
+  it("a visitor reading an earlier turn (the newest is outside the conversation's own view) is not pulled down", async () => {
+    const undo = layout({ top: 1200, bottom: 1400 });
+    try {
+      await withWindow(false, async (calls) => { await run(); expect(calls).toEqual([]); });
+    } finally { undo(); }
+  });
+});
