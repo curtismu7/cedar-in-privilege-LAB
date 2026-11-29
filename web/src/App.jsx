@@ -231,7 +231,7 @@ export default function App() {
                 <section className="card tour-section" data-testid="tour-flow">
                   <h2><span className="step-num" data-n="2" aria-hidden="true" />One call, one door, three kinds of Cedar answer</h2>
                   <p className="hint">Pick a use case on the Agent run tab, then press Simulate here to walk it on the diagram.</p>
-                  <FlowSim activeScenario={activeScenario} speed={speed} resetKey={resetKey} headless />
+                  <FlowSim activeScenario={activeScenario} speed={speed} resetKey={resetKey} headless diagramOnly />
                 </section>
               </>
             )}

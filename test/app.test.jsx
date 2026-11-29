@@ -286,6 +286,19 @@ describe("the page", () => {
     }
   });
 
+  it("the Tour tab keeps the one-call diagram and its steps but not a second copy of the run's panels (those are on Agent run)", async () => {
+    mockFetch();
+    render(<App />);
+    await pick("Two policies, same token");
+    await ran();
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Sections" })).getByRole("tab", { name: "Tour" }));
+    const flow = await screen.findByTestId("flow-sim");
+    expect(within(flow).getByTestId("diagram-steps")).toBeTruthy();
+    expect(within(flow).queryByTestId("run-result")).toBeNull();
+    expect(within(flow).queryByTestId("gateway-trace")).toBeNull();
+    await waitFor(() => expect(within(flow).getByTestId("tour-see-agent-run")).toBeTruthy(), { timeout: 8000 });
+  });
+
   it("Agent run keeps its conversation while another tab is open", async () => {
     mockFetch();
     render(<App />);
