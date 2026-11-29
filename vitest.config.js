@@ -9,8 +9,26 @@ export default defineConfig({
   define: { __LAB_VERSION__: JSON.stringify(`v${version}`) },
   test: {
     environment: "jsdom",
-    include: ["test/*.test.jsx", "web/src/gateway-trace/*.test.jsx", "web/src/floating-dialog/*.test.jsx",
-      "web/src/agent-run/*.test.jsx", "web/src/evidence/*.test.jsx", "web/src/diagram-kit/*.test.jsx", "web/src/diagram-kit/*.test.js"],
-    setupFiles: ["./test/setup-jest-dom.js"]
+    setupFiles: ["./test/setup-jest-dom.js"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "lab",
+          include: ["test/*.test.jsx", "web/src/gateway-trace/*.test.jsx", "web/src/floating-dialog/*.test.jsx",
+            "web/src/evidence/*.test.jsx", "web/src/diagram-kit/*.test.jsx", "web/src/diagram-kit/*.test.js"]
+        }
+      },
+      // the vendored Agent run standard's own test, from the web folder (see test/setup-cwd-web.js)
+      {
+        extends: true,
+        test: {
+          name: "agent-run",
+          include: ["web/src/agent-run/*.test.jsx"],
+          pool: "forks",
+          setupFiles: ["./test/setup-jest-dom.js", "./test/setup-cwd-web.js"]
+        }
+      }
+    ]
   }
 });
