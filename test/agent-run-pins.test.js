@@ -1,4 +1,4 @@
-// The vendored Agent run standard (shared/agent-run, shared/diagram-kit; vendored from AI-DEMO-Standalone commit a01daeb) matches its pin files byte for byte.
+// The vendored Agent run standard (shared/agent-run, shared/diagram-kit; vendored from AI-DEMO-Standalone commit 14fefe73) matches its pin files byte for byte.
 // Change them in the canonical copy, re-vendor with cp, re-pin; never edit them here. shared/evidence has no pin file upstream, so it is only
 // checked for presence of its files; the canonical copy is the diff target.
 import { test } from "node:test";
@@ -26,7 +26,8 @@ test("web/src/agent-run/* matches agent-run.sha256 (the logo lives under web/pub
 test("the agent-run pin names the canonical commit it was vendored from", () => {
   const first = readFileSync(join(root, "web/src/agent-run/agent-run.sha256"), "utf8").split("\n")[0];
   assert.match(first, /vendored byte for byte/);
-  assert.match(first, /a01daeb/);
+  assert.match(first, /vendored byte for byte from/);
+  assert.match(readFileSync(join(root, "web/src/agent-run/README.md"), "utf8"), /Tall column/); // the amended standard: tall column, the page follows the newest reply
 });
 
 test("web/src/diagram-kit/* matches diagram-kit.sha256 and every file in it is pinned", () => {

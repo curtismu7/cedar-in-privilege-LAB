@@ -1,7 +1,7 @@
 # Agent run tab for cedar-in-privilege-LAB spec
 
 **Status:** draft   **Owner:** the lab owner (decisions below are changeable on request)
-**Standard:** `AGENT-RUN-ADOPTION-GUIDE.md` and `UI-STANDARD.md` of AI-DEMO-Standalone PR #724 (not merged; components vendored from that branch, head a01daeb).
+**Standard:** `AGENT-RUN-ADOPTION-GUIDE.md` and `UI-STANDARD.md` of AI-DEMO-Standalone PR #724 (merged since; components first vendored from that branch, re-vendored 2026-11-29 from `shared/agent-run` on main).
 
 ## Goal
 The lab's one Tour page stacks an intro, nine cases, the Ask box, and a diagram, with two ways to run (a scenario button and a typed prompt) that both
