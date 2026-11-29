@@ -19,8 +19,8 @@ const TOOL_WORDS = [
 ];
 
 export const CAN_DO =
-  "I am a scripted agent (no model). I can count (CountTool), list (ListIndexTool) and search (SearchIndexTool) the index. " +
-  "Try: \"Search the index for open cases.\"";
+  "I am a scripted agent (no model). I can count (CountTool), list (ListIndexTool) and search (SearchIndexTool) the records on this door. " +
+  "Try one of the possible prompts for this use case.";
 
 // A prompt is text, 1 to 280 characters after trimming. Anything else is refused before it is read.
 export function checkPrompt(prompt) {

@@ -1,26 +1,27 @@
 // Stories as data (rule 10): each case has one story text with {{cast.<name>}} tokens, and four vertical packs (airlines, banking, healthcare, retail)
 // fill the cast. A token with no value in a pack is an error (a test and renderStory both refuse it), never a blank on the page.
+// `record` and `find` also word the possible prompts (scenarios.js), so every prompt is told in the pack's own terms.
 // The stories are framing only: they add no claim about what was measured. Example names only; the tools stay CountTool, ListIndexTool and
 // SearchIndexTool and the ids stay the lab's example ids.
 
-export const CAST_KEYS = ["org", "agent", "approver", "sensitive", "record"];
+export const CAST_KEYS = ["org", "agent", "approver", "sensitive", "record", "find"];
 
 export const PACKS = {
   airlines: {
     label: "Airline",
-    cast: { org: "AirGuard Airlines", agent: "rebooking assistant", approver: "duty manager", sensitive: "a full passenger-manifest search", record: "passenger bookings" }
+    cast: { org: "AirGuard Airlines", agent: "rebooking assistant", approver: "duty manager", sensitive: "a full passenger-manifest search", record: "passenger bookings", find: "passengers on cancelled flights" }
   },
   banking: {
     label: "Banking",
-    cast: { org: "Example Bank", agent: "payments assistant", approver: "treasury officer", sensitive: "a large wire-transfer search", record: "customer accounts" }
+    cast: { org: "Example Bank", agent: "payments assistant", approver: "treasury officer", sensitive: "a large wire-transfer search", record: "customer accounts", find: "wire transfers held for review" }
   },
   healthcare: {
     label: "Healthcare",
-    cast: { org: "Example Health", agent: "scheduling assistant", approver: "clinic manager", sensitive: "a patient-record search", record: "patient records" }
+    cast: { org: "Example Health", agent: "scheduling assistant", approver: "clinic manager", sensitive: "a patient-record search", record: "patient records", find: "patients due a follow-up" }
   },
   retail: {
     label: "Retail",
-    cast: { org: "Example Retail", agent: "stock assistant", approver: "store manager", sensitive: "a full customer-order search", record: "customer orders" }
+    cast: { org: "Example Retail", agent: "stock assistant", approver: "store manager", sensitive: "a full customer-order search", record: "customer orders", find: "orders stuck in dispatch" }
   }
 };
 export const DEFAULT_PACK = "airlines";

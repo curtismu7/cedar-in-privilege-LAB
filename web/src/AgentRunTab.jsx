@@ -364,7 +364,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
           chips={chips}
           composer={{
             kind: "chat", onSubmit: submit, running: live.playing || busy, maxLength: MAX_PROMPT, history,
-            placeholder: scenario ? "Search the index for open cases." : "Pick a use case above first",
+            placeholder: scenario ? scenario.prompt : "Pick a use case above first",
             suggestions: prompts.length ? { label: `Possible prompts: ${scenario.label}`, items: prompts.map((p, i) => ({ id: `s${i}`, text: p })) } : undefined
           }} />}
         evidence={<EvidenceColumn
