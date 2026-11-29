@@ -17,6 +17,7 @@ import { GUIDE, IS_IS_NOT } from "./guide.js";
 import { PACKS, storiesFor, packList, resolvePack } from "./stories.js";
 import { loadCustomerConfig } from "./customer.js";
 import { checkPrompt, planPrompt, callsFor, tokenExchange, transcriptFor } from "./agent.js";
+import { hopsOf } from "./hopsOf.js";
 
 const APP_ID = "cedar-in-privilege-lab";
 const PORT_DEFAULT = 7820; // provisional: the next free port when this lab was built; the shelf registry has the final say
@@ -126,7 +127,7 @@ export function runScenario(scenario, trace = startTrace(), stepUp = null) {
       trace: doorTrace({ token, tool: step.tool, action: step.action, result, traceparent: trace.child() })
     };
   });
-  return {
+  const run = {
     id: nextRunId(),
     at: new Date().toISOString(),
     scenario: scenario.id,
@@ -139,6 +140,8 @@ export function runScenario(scenario, trace = startTrace(), stepUp = null) {
     ...(issued ? { issued: tokenSummary(issued) } : {}),
     calls
   };
+  // `hops` (demo-hop/1, run level) is new and sits beside the old fields; calls[].hops stays as it was. See hopsOf.js.
+  return { ...run, hops: hopsOf(run, { mode: "mock", stepUp, trace }) };
 }
 
 // "Ask the agent": the scripted agent turns the viewer's prompt into tool calls (agent.js), and the scenario supplies the door setup (its
@@ -166,10 +169,16 @@ export function askAgent({ prompt, scenario, approved = false, stepUp = null }, 
   // The scenario that IS the failed-step-up demo never offers a second try: its hold stands.
   const approvalFailed = retried && run.calls.some((c) => c.kind === "approval" && !c.ok);
   const awaitingApproval = held.length > 0 && (!retried || (approvalFailed && scenario.stepUpFails !== true));
+  const transcript = transcriptFor({ prompt, plan, run, approved: retried });
+  // The agent's reply is a hop only when the run got to answer: a refusal or a hold ends the chain at that hop (hop-detail README, reel order).
+  const finals = new Map();
+  for (const c of run.calls) if (c.kind === "call") finals.set(c.tool, c);
+  const stopped = [...finals.values()].some((c) => c.verdict !== "allowed");
+  const reply = stopped ? undefined : transcript.findLast((t) => t.role === "agent" && t.kind === "reply")?.text;
   return {
-    run: { ...run, prompt },
+    run: { ...run, prompt, hops: hopsOf(run, { mode: "mock", prompt, reply, stepUp, trace }) },
     plan: { tools: plan.calls.map((c) => c.tool), action: plan.action, unattended: plan.unattended },
-    transcript: transcriptFor({ prompt, plan, run, approved: retried }),
+    transcript,
     exchanges,
     awaitingApproval,
     stepUp: scenario.stepUp === true

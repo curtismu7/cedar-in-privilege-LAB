@@ -45,14 +45,11 @@ export function PolicyList({ policies }) {
   );
 }
 
-export default function RunResult({ result }) {
-  if (!result) return null;
+// What the door answered, one row per gateway call and per human approval (also drawn in the Agent run tab's evidence column).
+export function CallList({ calls }) {
   return (
-    <div className="run-result" data-testid="run-result">
-      <h3>{result.label} <span className="chip">simulated run</span></h3>
-      <PolicyList policies={result.policies} />
-      <div className="call-list" data-testid="call-list">
-        {result.calls.map((c) => (c.kind === "approval" ? (
+    <div className="call-list" data-testid="call-list">
+        {calls.map((c) => (c.kind === "approval" ? (
           <div key={c.index} className={`call ${c.ok ? "approved" : "refused"}`} data-testid={`approval-${c.index}`}>
             <strong>Human approval</strong>{" "}
             <span className={`chip verdict-${c.ok ? "allowed" : "refused"}`} data-testid={`verdict-approval-${c.index}`}>{VERDICT_LABEL[c.verdict] || c.verdict.toUpperCase()}</span>{" "}
@@ -68,6 +65,16 @@ export default function RunResult({ result }) {
           </div>
         )))}
       </div>
+  );
+}
+
+export default function RunResult({ result }) {
+  if (!result) return null;
+  return (
+    <div className="run-result" data-testid="run-result">
+      <h3>{result.label} <span className="chip">simulated run</span></h3>
+      <PolicyList policies={result.policies} />
+      <CallList calls={result.calls} />
       {result.token ? (
         <details open>
           <summary>Mock token and its claims</summary>

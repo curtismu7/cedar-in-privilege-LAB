@@ -10,7 +10,7 @@ const BASIS = {
 // ONE case is shown at a time, picked from a dropdown (nine stacked on one page was too much). The other cases stay in the page, hidden, so a
 // scenario button anywhere can still be pressed by the Story or the film. The shown case follows the active scenario (pressing a scenario shows its
 // case) and the Story's `cip:case` event (it shows the case a bubble points into).
-export default function ScenarioPicker({ cases, scenarios, active, onSelect, stories, packs, pack, onPack, plain }) {
+export default function ScenarioPicker({ cases, scenarios, active, onSelect, stories, packs, pack, onPack, plain, compact }) {
   const [picked, setPicked] = useState(null);
   const caseList = cases || [];
   const shown = picked && caseList.some((c) => c.id === picked) ? picked : (active && caseList.some((c) => c.id === active.case) ? active.case : (caseList[0] && caseList[0].id));
@@ -36,12 +36,13 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
   // `plain`: the case list renders without its own card and heading (the Tour tab's numbered section owns them).
   const body = (
     <>
+      <div className={compact ? "use-case-row" : undefined}>
       {packs && packs.length > 0 && (
         <label className="pack-control" htmlFor="pack">Story setting{" "}
           <select id="pack" data-testid="pack-select" value={pack || ""} onChange={(e) => onPack && onPack(e.target.value)}>
             {packs.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
-          <span className="hint"> Only the framing story changes; the policies, ids and results do not.</span>
+          {!compact && <span className="hint"> Only the framing story changes; the policies, ids and results do not.</span>}
         </label>
       )}
       {caseList.length > 0 && (
@@ -49,9 +50,10 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
           <select id="case-select" data-testid="case-select" value={shown || ""} onChange={(e) => setPicked(e.target.value)}>
             {caseList.map((c) => <option key={c.id} value={c.id}>{c.n}. {c.title}</option>)}
           </select>
-          <span className="hint"> {caseList.length} cases; pick one to see its scenarios.</span>
+          {!compact && <span className="hint"> {caseList.length} cases; pick one to see its scenarios.</span>}
         </label>
       )}
+      </div>
       {caseList.map((c) => (
         <div key={c.id} className="case" data-testid={`case-${c.id}`} data-case={c.id} hidden={c.id !== shown}>
           <h3>
@@ -60,17 +62,32 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
               {c.basis === "simulated" ? "simulated here" : c.basis === "measured once" ? "measured once, 2026-11-16" : "simulated; step-up factor measured 2026-11-18"}
             </span>
           </h3>
+          {compact ? (
+            <>
+              <p className="case-summary">{c.summary}</p>
+              <div className="scenario-list" data-testid={`scenarios-${c.id}`}>{scenarios.filter((s) => s.case === c.id).map(button)}</div>
+              <details className="case-about">
+                <summary>About this case: its story, where it comes from, where the real one runs</summary>
+                {stories && stories[c.id] && <p className="story" data-testid={`story-${c.id}`}>{stories[c.id]}</p>}
+                <p className="hint" data-testid={`case-source-${c.id}`}>{c.source}</p>
+                <p className="hint" data-testid={`case-real-${c.id}`}>{c.real}</p>
+              </details>
+            </>
+          ) : (
+            <>
           <p>{c.summary}</p>
           {stories && stories[c.id] && <p className="story" data-testid={`story-${c.id}`}>{stories[c.id]}</p>}
           <p className="hint" data-testid={`case-source-${c.id}`}>{c.source}</p>
           <p className="hint" data-testid={`case-real-${c.id}`}>{c.real}</p>
-          <div className="scenario-list" data-testid={`scenarios-${c.id}`}>{scenarios.filter((s) => s.case === c.id).map(button)}</div>
+              <div className="scenario-list" data-testid={`scenarios-${c.id}`}>{scenarios.filter((s) => s.case === c.id).map(button)}</div>
+            </>
+          )}
         </div>
       ))}
       {active && active.case === shown && (
         <div className="scenario-about" data-testid="scenario-about">
           <p><strong>{active.title}</strong></p>
-          <p>{active.what}</p>
+          {compact ? <details className="case-about"><summary>What this scenario does</summary><p>{active.what}</p></details> : <p>{active.what}</p>}
           <p className="hint">
             <span className={`chip ${basis.cls}`}>{basis.text}</span>{" "}
             Policies on the door: {active.policyCount}{active.policyCount ? ` (${active.policyState})` : ""}.

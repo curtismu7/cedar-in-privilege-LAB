@@ -302,7 +302,9 @@ pre.cedar {
   margin: 6px 0 0;
 }
 
-.copy-btn {
+.policy .copy-btn,
+.run-panel .copy-btn,
+.run-result .copy-btn {
   min-height: 32px;
   padding: 2px 10px;
 }
@@ -467,59 +469,100 @@ td {
   }
 }
 
-/* Ask the agent: the conversation, one turn per row. Theme tokens only. */
-.ask-form {
-  display: grid;
-  gap: 8px;
-  margin: 8px 0;
-  max-width: min(100%, 48rem); /* a prompt box does not need the full card width: the rest stays free for the Story bubble */
+/* Agent run tab: the use-case bar and the approval card inside an agent turn. The two columns are the standard's (agent-run.css); this lab defines no .agentcol/.evcol/.turn/.composer rule of its own. Theme tokens only. */
+.intro-compact {
+  padding-block: 10px;
 }
 
-.ask-form textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  resize: vertical;
+.intro-compact h1 {
+  display: inline;
+  font-size: 1rem;
+  margin: 0;
 }
 
-.chat {
-  list-style: none;
-  margin: 8px 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
+.intro-compact p {
+  display: inline;
+  margin: 0;
 }
 
-.turn {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
-  overflow-wrap: anywhere;
+.use-case-bar {
+  padding-block: 10px;
 }
 
-.turn p {
+.use-case-bar .case-control,
+.use-case-bar .pack-control {
+  margin: 0;
+}
+
+.use-case-bar .case {
+  border-top: 0;
+  margin-top: 6px;
+  padding-top: 0;
+}
+
+.use-case-bar .case h3 {
+  display: inline-block;
+  margin: 0 8px 0 0;
+  font-size: 1rem;
+}
+
+.use-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  align-items: center;
+}
+
+.case-summary {
+  display: inline;
+  margin: 0;
+}
+
+.use-case-bar .scenario-list {
+  margin: 6px 0;
+}
+
+.case-about {
   margin: 4px 0;
 }
 
-.turn-who {
-  font: 700 0.72rem var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.case-about summary {
+  cursor: pointer;
   color: var(--text-body);
 }
 
-.turn-user {
-  border-left: 4px solid var(--accent);
-  background: var(--surface);
+.use-case-bar .scenario-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
 }
 
-.turn-agent.plan {
-  border-style: dashed;
+.use-case-bar .scenario-about p {
+  margin: 2px 0;
+}
+
+.run-panels {
+  margin-top: 12px;
+}
+
+.run-panels__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.run-panels__tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  background-image: none;
+  color: var(--text);
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--border));
+  font-weight: 700;
+}
+
+.run-panel[hidden] {
+  display: none;
 }
 
 .ask-approve {

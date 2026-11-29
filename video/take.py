@@ -97,12 +97,21 @@ with sync_playwright() as p:
     def settle(ms=900):
         page.wait_for_timeout(int(ms * (0.04 if REHEARSE else 1)))
 
+    def wait_answered(turns_before, new_turn=True):
+        """A run is finished when the newest turn has its answer (the evidence column has drawn every hop, or stopped on a hold)."""
+        want = turns_before + 1
+        page.wait_for_function(
+            "(n) => { const t = [...document.querySelectorAll('[data-testid=turn]')]; const last = t[t.length - 1];"
+            " return t.length >= n && last && last.querySelector('[data-testid=turn-answer]'); }",
+            arg=want, timeout=60000)
+
     try:
         for key, kind, press in WALK:
-            if key == "ask_intro":   # the case button is above the prompt box: bring the box to the middle of the screen
-                page.evaluate("document.querySelector('[data-testid=ask-prompt]').scrollIntoView({block: 'center'})")
+            if key == "ask_intro":   # the agent column (its prompt box) is what the bubble points at: bring it to the middle of the screen
+                page.evaluate("document.querySelector('[data-testid=composer-input]').scrollIntoView({block: 'center'})")
                 settle(1200)
-            if key == "ask_calls":    # the panel the bubble points at, at the top of the screen
+            if key == "ask_calls":    # the API calls are one tab of the run's detail: open it (the Story does too), then bring the panel to the top
+                page.click("[data-testid=rp-tab-calls]")
                 page.evaluate("document.querySelector('[data-testid=ask-calls]').scrollIntoView({block: 'start'})")
                 settle(1200)
             settle((HOLD_SLIDE_S if kind == "slide" else HOLD_BUBBLE_S) * 1000)   # hold the engine-drawn step on screen for the video
@@ -118,23 +127,27 @@ with sync_playwright() as p:
                     settle(600)
                     btn = page.locator(f"[data-testid=scenario-{scen_id}]")
                     btn.scroll_into_view_if_needed()
-                    btn.click()
-                    page.wait_for_selector("[data-testid=run-status]:not(:has-text('Running the walk'))", timeout=30000)
+                    turns_before = page.locator("[data-testid=turn]").count()
+                    btn.click(no_wait_after=True, timeout=90000)
+                    wait_answered(turns_before)
                 else:
                     page.evaluate("document.documentElement.classList.add('take-quiet')")   # the bubble steps aside while the hands work
                     if press == "ask-send":
-                        box = page.locator("[data-testid=ask-prompt]")
+                        box = page.locator("[data-testid=composer-input]")
                         box.scroll_into_view_if_needed()
-                        text = box.input_value()          # the case's suggested prompt, typed again by "hand" so the film shows the typing
+                        text = page.locator("[data-testid=wtt] .wtt__chip").first.inner_text()   # the case's suggested prompt, typed by "hand" so the film shows the typing
+                        turns_before = page.locator("[data-testid=turn]").count()
                         box.fill("")
                         box.click()
                         page.keyboard.type(text, delay=0 if REHEARSE else 45)
                         settle(900)
-                        page.click("[data-testid=ask-send]")
-                        page.wait_for_selector("[data-testid=ask-answer]", timeout=30000)
+                        page.click("[data-testid=composer-send]", no_wait_after=True, timeout=90000)
+                        wait_answered(turns_before)
                     else:
-                        page.click("[data-testid=ask-approve-btn]")
+                        turns_before = page.locator("[data-testid=turn]").count() - 1   # an approval answers inside the turn that was waiting
+                        page.click("[data-testid=ask-approve-btn]", no_wait_after=True, timeout=90000)
                         page.wait_for_selector("[data-testid=ask-approve]", state="detached", timeout=30000)
+                        wait_answered(turns_before, new_turn=False)
                     page.evaluate("document.documentElement.classList.remove('take-quiet')")
                 settle(1200)
             page.click("[data-testid=story-next]")

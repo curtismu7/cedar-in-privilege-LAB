@@ -21,8 +21,8 @@ export const HELP_SECTIONS = [
   {
     heading: "How to use the page",
     body: [
-      "Pick a scenario in one of the cases, then either press Simulate or type a prompt under Ask the agent. The agent is scripted (no model): it reads count, list or search, then calls the mock door; the scenario sets the policies, the token and whether the call is unattended. You see the conversation, the Cedar on the door and every API call with its reply; for a held call you play the approver. The diagram boxes can be dragged; Reset in the header restores them. Speed sets how fast the arrows walk.",
-      "Below the tour: Set up shows the eight console steps for creating a Cedar policy, and Is / Is not says what Cedar is and is not. Present (Alt+P) shows the line to say for the scenario you picked. Talk track opens the full script in a dialog you can move, resize or pop out."
+      "The Agent run tab opens first. Pick a use case (choose the case, then a scenario): the scenario runs at once, or you type a prompt, or pick one from the Possible prompts list, to ask the agent. The agent is scripted (no model): it reads count, list or search, then calls the mock door; the use case sets the policies, the token and whether the call is unattended. The evidence column draws every hop (Sequence, Movie reel, Topology, Tokens); under it the tabs show what the door answered, the Cedar on the door, every API call with its reply and the mock token; for a held call you play the approver. Reset in the header clears the run. Speed sets how fast the hops appear. The Tour tab keeps the one-call diagram, whose boxes can be dragged.",
+      "The other tabs: Set up shows the eight console steps for creating a Cedar policy, and Is / Is not says what Cedar is and is not. Present (Alt+P) shows the line to say for the scenario you picked. Talk track opens the full script in a dialog you can move, resize or pop out."
     ]
   },
   {

@@ -93,6 +93,10 @@ export function buildSteps({ captions, host, doc = document, win = window, scrip
         if (pick && pick.scrollIntoView) pick.scrollIntoView({ block: 'start' });
       };
     }
+    // A bubble that points at the API calls first shows that panel (the run's lab panels are tabs).
+    if (s.type === 'bubble' && /ask-calls/.test(String(s.target || ''))) {
+      step.before = async () => { win.dispatchEvent(new CustomEvent('cip:panel', { detail: 'calls' })); await host._sleep(150); };
+    }
     return step;
   });
 }

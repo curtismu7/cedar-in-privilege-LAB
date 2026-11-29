@@ -158,7 +158,7 @@ Without the policies both tools are served: sign-in is the only gate. This is th
 Now say it in words
 
 ## Text
-Case 1 again, this time with an agent. Picking a case sets the door's policies and fills in a prompt. The agent is scripted, not a model: it reads count, list or search, and the policies decide, not your words. Simulated.
+Case 1 again, this time with an agent. The use case you picked still sets the door's policies, and the prompt box offers prompts for it. The agent is scripted, not a model: it reads count, list or search, and the policies decide, not your words. Simulated.
 
 ---
 
