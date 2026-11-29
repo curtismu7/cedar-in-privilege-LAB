@@ -302,7 +302,9 @@ pre.cedar {
   margin: 6px 0 0;
 }
 
-.copy-btn {
+.policy .copy-btn,
+.run-panel .copy-btn,
+.run-result .copy-btn {
   min-height: 32px;
   padding: 2px 10px;
 }
@@ -468,6 +470,101 @@ td {
 }
 
 /* Agent run tab: the use-case bar and the approval card inside an agent turn. The two columns are the standard's (agent-run.css); this lab defines no .agentcol/.evcol/.turn/.composer rule of its own. Theme tokens only. */
+.intro-compact {
+  padding-block: 10px;
+}
+
+.intro-compact h1 {
+  display: inline;
+  font-size: 1rem;
+  margin: 0;
+}
+
+.intro-compact p {
+  display: inline;
+  margin: 0;
+}
+
+.use-case-bar {
+  padding-block: 10px;
+}
+
+.use-case-bar .case-control,
+.use-case-bar .pack-control {
+  margin: 0;
+}
+
+.use-case-bar .case {
+  border-top: 0;
+  margin-top: 6px;
+  padding-top: 0;
+}
+
+.use-case-bar .case h3 {
+  display: inline-block;
+  margin: 0 8px 0 0;
+  font-size: 1rem;
+}
+
+.use-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  align-items: center;
+}
+
+.case-summary {
+  display: inline;
+  margin: 0;
+}
+
+.use-case-bar .scenario-list {
+  margin: 6px 0;
+}
+
+.case-about {
+  margin: 4px 0;
+}
+
+.case-about summary {
+  cursor: pointer;
+  color: var(--text-body);
+}
+
+.use-case-bar .scenario-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.use-case-bar .scenario-about p {
+  margin: 2px 0;
+}
+
+.run-panels {
+  margin-top: 12px;
+}
+
+.run-panels__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.run-panels__tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  background-image: none;
+  color: var(--text);
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--border));
+  font-weight: 700;
+}
+
+.run-panel[hidden] {
+  display: none;
+}
+
 .ask-approve {
   border: 1px dashed var(--status-warn);
   border-radius: 8px;

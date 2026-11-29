@@ -57,20 +57,31 @@ function StepUpFields({ prefix, factor, setFactor, otp, setOtp }) {
   );
 }
 
-// The lab's own panels under the evidence views: what the door held, what was sent and answered, the mock token. They show a run that really ran.
-function RunPanels({ run, exchanges, askToken }) {
+// The lab's own panels under the evidence views, one at a time (tabs, not one long column): what the door answered, the Cedar on the door, the API
+// calls and the mock token. They show a run that really ran. The Story asks for one with a cip:panel event.
+const PANELS = [["door", "What the door answered"], ["policies", "Cedar on the door"], ["calls", "API calls"], ["token", "Mock token"]];
+
+function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
   const token = run.token;
+  const show = (id) => panel !== id;
   return (
-    <>
-      <section className="card card--neutral run-panel" data-testid="run-calls" aria-label="What the door answered">
-        <h3>What the door answered <span className="chip basis-unmeasured">simulated</span></h3>
+    <section className="run-panels" data-testid="run-panels" aria-label="The run in detail">
+      <div className="run-panels__tabs" role="tablist" aria-label="The run in detail">
+        {PANELS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`rp-tab-${id}`} aria-selected={panel === id} aria-controls={`rp-${id}`} data-testid={`rp-tab-${id}`} onClick={() => setPanel(id)}>{label}</button>
+        ))}
+      </div>
+      <div className="run-panel" id="rp-door" role="tabpanel" aria-labelledby="rp-tab-door" data-testid="run-calls" hidden={show("door")}>
+        <p className="hint"><span className="chip basis-unmeasured">simulated</span> One row per call the door answered and per human approval.</p>
         <CallList calls={run.calls} />
-      </section>
-      <section className="card card--neutral run-panel" data-testid="run-policies" aria-label="The policies on the door">
-        <h3>The policies on the door</h3>
+        {run.traceparent && (
+          <p className="hint" data-testid="run-traceparent">W3C traceparent of this run: <code>{run.traceparent}</code> (the page sent one; the server continued its trace)</p>
+        )}
+      </div>
+      <div className="run-panel" id="rp-policies" role="tabpanel" aria-labelledby="rp-tab-policies" data-testid="run-policies" hidden={show("policies")}>
         <PolicyList policies={run.policies} />
-      </section>
-      <section className="card card--neutral run-panel" data-testid="run-trace" aria-label="API calls and responses">
+      </div>
+      <div className="run-panel" id="rp-calls" role="tabpanel" aria-labelledby="rp-tab-calls" data-testid="run-trace" hidden={show("calls")}>
         <h3 data-testid="ask-calls">API calls and responses</h3>
         {exchanges.length === 0 ? (
           <p className="hint" data-testid="ask-no-calls">The agent made no API call: no tool matched the prompt, so there was nothing to send.</p>
@@ -80,11 +91,10 @@ function RunPanels({ run, exchanges, askToken }) {
             <LabTrace exchanges={exchanges} />
           </>
         )}
-      </section>
-      {token ? (
-        <section className="card card--neutral run-panel" data-testid="run-token" aria-label="Mock token">
-          <details open={!askToken}>
-            <summary>Mock token and its claims</summary>
+      </div>
+      <div className="run-panel" id="rp-token" role="tabpanel" aria-labelledby="rp-tab-token" data-testid="run-token" hidden={show("token")}>
+        {token ? (
+          <>
             <p className="hint" data-testid="mock-token-label">
               {token.edited
                 ? <><span className="chip basis-unmeasured">mock, edited by the agent</span> The agent changed this token after this lab's in-process PingFederate stand-in signed it, so its signature no longer matches.{" "}</>
@@ -93,15 +103,12 @@ function RunPanels({ run, exchanges, askToken }) {
             </p>
             <Json value={token.token} label="Mock token" testId="mock-token" />
             <Json value={token.claims} label="Token claims (mock)" testId="token-claims" hot={["act", "sub", "scope", "mock"]} />
-          </details>
-        </section>
-      ) : (
-        <p className="hint" data-testid="no-token">This run sends no token.</p>
-      )}
-      {run.traceparent && (
-        <p className="hint" data-testid="run-traceparent">W3C traceparent of this run: <code>{run.traceparent}</code> (the page sent one; the server continued its trace)</p>
-      )}
-    </>
+          </>
+        ) : (
+          <p className="hint" data-testid="no-token">This run sends no token.</p>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -117,6 +124,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
   const [answer, setAnswer] = useState(null);      // the Ask answer on screen (its approval state)
   const [factor, setFactor] = useState("push");
   const [otp, setOtp] = useState("");
+  const [panel, setPanel] = useState("door");
   const [stepPending, setStepPending] = useState(null); // a step-up scenario waits for the approver's factor before it runs
   const [stepFactor, setStepFactor] = useState("push");
   const [stepOtp, setStepOtp] = useState("");
@@ -129,8 +137,16 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
   useEffect(() => { live.setSpeed(Math.round(BASE_MS / (speed || 1))); }, [speed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (live.last) setSelected(live.last.n); }, [live.revealed, run.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The Story points at one of the run panels (a bubble about the API calls): show it.
+  useEffect(() => {
+    const on = (e) => { if (e.detail && PANELS.some(([id]) => id === e.detail)) setPanel(e.detail); };
+    window.addEventListener("cip:panel", on);
+    return () => window.removeEventListener("cip:panel", on);
+  }, []);
+
   const announceEnd = (ok) => window.dispatchEvent(new CustomEvent("cip:run-end", { detail: { ok } }));
 
+  // (A hold the approver satisfied is an "obligation" hop; the governance line speaks for the checks that decided the run, so it leaves those out.)
   // The run has been drawn (every hop, or it stopped on a hold): the turn gets its reply, derived from the run, and the Story is told the run ended.
   useEffect(() => {
     const p = pending.current;
@@ -138,7 +154,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
     pending.current = null;
     const outcome = live.held && !live.done ? "HOLD" : outcomeOf(run.raw);
     const text = p.text || `${summaryOf(run.raw)}.`;
-    setTurns((t) => t.map((x) => (x.id === p.id ? { ...x, working: false, who: "Agent", outcome, text, governance: governanceOf(run.hops), approval: Boolean(p.approval) } : x)));
+    setTurns((t) => t.map((x) => (x.id === p.id ? { ...x, working: false, who: "Agent", outcome, text, governance: governanceOf(run.hops.filter((h) => h.verdict !== "obligation")), approval: Boolean(p.approval) } : x)));
     announceEnd(true);
   }, [live.done, live.held, run.key, run.hops]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -291,7 +307,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
     ? { label: "What to type", tryNext: false, items: prompts.map((p, i) => ({ id: `p${i}`, text: p, onPick: () => ask(p), stops: false })) }
     : undefined;
 
-  const children = run.raw && (live.done || live.held) ? <RunPanels run={run.raw} exchanges={run.exchanges || []} askToken={run.via === "ask"} /> : null;
+  const children = run.raw && (live.done || live.held) ? <RunPanels run={run.raw} exchanges={run.exchanges || []} askToken={run.via === "ask"} panel={panel} setPanel={setPanel} /> : null;
   const submit = useCallback((text) => ask(text), [scenario, answer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

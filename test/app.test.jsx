@@ -219,7 +219,8 @@ describe("the page", () => {
       'unless { context.token.claims has "act.sub"\n' +
       '         && context.token.claims["act.sub"].contains("agent-b-example") };'
     );
-    expect(within(screen.getByTestId("policy-list")).getAllByRole("button", { name: "Copy" })).toHaveLength(2);
+    // (the Cedar panel is one tab of the run's detail, so its buttons are hidden until that tab is picked)
+    expect(within(screen.getByTestId("policy-list")).getAllByRole("button", { name: "Copy", hidden: true })).toHaveLength(2);
     const panel = screen.getByTestId("gateway-trace");
     expect(panel).toHaveTextContent(/Agent calls the door: tools\/call CountTool \(mcp:Invoke\)/);
     expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/Simulated/);

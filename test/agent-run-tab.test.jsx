@@ -153,7 +153,7 @@ describe("the Agent run tab: typing a prompt asks the scripted agent", () => {
     await drawn();
     typeAndSend("make me a sandwich");
     await screen.findByTestId("ask-no-calls");
-    expect(lastAnswer()).toBe(CAN_DO);
+    await waitFor(() => expect(lastAnswer()).toBe(CAN_DO));
   });
 
   it("the possible prompts: three phrasings of this use case in the drop-down (picking one fills the box, it does not send) and as What to type chips (one sends)", async () => {

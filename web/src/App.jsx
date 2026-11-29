@@ -206,9 +206,8 @@ export default function App() {
         <div className="tab-panes">
           <div className="tab-pane" data-testid={`pane-agent`} role="tabpanel" aria-labelledby="tab-agent" hidden={section !== "agent"}>
             <section className="card intro intro-compact" data-testid="intro">
-              <h1>How Cedar AI policies work in PingOne Privilege</h1>
-              <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Each case is simulated in a mock door; only the act.sub case has a result measured on a real tenant.</p>
-              {data && <p className="hint">{data.mockNote}</p>}
+              <h1>How Cedar AI policies work in PingOne Privilege.</h1>{" "}
+              <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Simulated in a mock door; only the act.sub case is measured on a real tenant. More on the Tour tab.</p>
             </section>
             {presenter && (
               <aside className="presenter-say" data-testid="presenter-say" aria-label="Talk track">
@@ -216,8 +215,7 @@ export default function App() {
               </aside>
             )}
             <section className="card use-case-bar" data-testid="tour-cases" aria-label="Use cases">
-              <h2>Pick a use case</h2>
-              <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={setActiveScenario} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain />
+              <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={setActiveScenario} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact />
             </section>
             {source === "real" && <RealRunPanel />}
             <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} />
