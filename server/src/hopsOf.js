@@ -140,6 +140,13 @@ export function hopsOf(run, { mode = "mock", prompt, reply, stepUp, trace } = {}
     });
   }
 
+  // Only the LAST hold of a run is a hold the reveal waits on. An earlier hold hop (the policy's decision, the held answer a retry followed) is
+  // "obligation": it needed an approval, and the hops after it show what came of that. Otherwise the page would stop at the first held hop
+  // and never draw the step-up, the retry or the receipt (the failed step-up demo).
+  let lastHeld = -1;
+  ran.forEach((r, i) => { if (r.hop.verdict === "held") lastHeld = i; });
+  ran.forEach((r, i) => { if (r.hop.verdict === "held" && i !== lastHeld) r.hop.verdict = "obligation"; });
+
   const opts = { tokens: mock ? "raw" : "redact" };
   return [...ran, ...skipped].map(({ hop, extra }, i) => enrichHop({ ...hop, n: i + 1 }, catalog, extra || {}, opts));
 }

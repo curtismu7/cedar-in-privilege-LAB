@@ -60,13 +60,15 @@ test("the policy and tool hops of each call carry that call's verdict, for all 2
     const calls = run.calls.filter((c) => c.kind === "call");
     assert.equal(toolHops.length, calls.length, `${sc.id}: one tool hop per call`);
     assert.equal(policyHops.length, calls.length, `${sc.id}: one policy hop (or skip) per call`);
+    // Only the LAST hold of a run is a hold the reveal waits on; an earlier hold needed an approval ("obligation") and the hops after it show what came of that.
+    const lastHeldCall = calls.reduce((n, c, i) => (c.verdict === "held" ? i : n), -1);
     const approvedAfter = (c) => run.calls.some((a) => a.kind === "approval" && a.ok && a.index > c.index);
     calls.forEach((c, i) => {
-      const want = c.verdict === "held" && approvedAfter(c) ? "obligation" : OF[c.verdict];
+      const want = c.verdict === "held" && (i !== lastHeldCall || approvedAfter(c)) ? "obligation" : OF[c.verdict];
       assert.equal(toolHops[i].verdict, want, `${sc.id} call ${c.index} tool hop`);
       assert.equal(toolHops[i].kind, { allowed: "tool-dispatched", refused: "tool-refused", held: "tool-held" }[c.verdict]);
       const signedIn = c.hops[0].ok;
-      const wantPolicy = signedIn ? want : "skip";
+      const wantPolicy = signedIn ? (c.verdict === "held" ? "obligation" : want) : "skip";   // the policy hop comes before the tool hop, so it is never the last hold
       assert.equal(policyHops.find((h, j) => j === i).verdict, wantPolicy, `${sc.id} call ${c.index} policy hop`);
     });
   }
@@ -75,14 +77,14 @@ test("the policy and tool hops of each call carry that call's verdict, for all 2
 test("a held run ends on its hold; the hold stays 'held' with no approval after it", () => {
   const run = runOf("hold-1-held");
   assert.deepEqual(run.hops.map((h) => [h.kind, h.verdict]), [
-    ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "held"], ["tool-held", "held"]
+    ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "obligation"], ["tool-held", "held"]
   ]);
   assert.equal(run.hops.at(-1).verdict, "held");
   // a failed step-up never recorded: the hold stands, the step-up is a deny hop and the receipt a skip
   const failed = runOf("stepup-2-refused");
   assert.deepEqual(failed.hops.map((h) => [h.kind, h.verdict]), [
-    ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "held"], ["tool-held", "held"],
-    ["step-up", "deny"], ["gateway-check", "ok"], ["policy-check", "held"], ["tool-held", "held"], ["hitl-receipt", "skip"]
+    ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "obligation"], ["tool-held", "obligation"],
+    ["step-up", "deny"], ["gateway-check", "ok"], ["policy-check", "obligation"], ["tool-held", "held"], ["hitl-receipt", "skip"]
   ]);
 });
 
@@ -110,7 +112,7 @@ test("Ask: the approved run keeps every hop before the first hold identical to t
   assert.ok(firstHold > 0);
   assert.deepEqual(second.run.hops.slice(0, firstHold).map(shape), first.run.hops.slice(0, firstHold).map(shape));
   assert.deepEqual(first.run.hops.map((h) => [h.kind, h.verdict]), [
-    ["prompt", "ok"], ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "held"], ["tool-held", "held"]
+    ["prompt", "ok"], ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "obligation"], ["tool-held", "held"]
   ]);
   assert.equal(first.run.hops.at(-1).verdict, "held", "a held run does not reply");
   assert.deepEqual(second.run.hops.map((h) => [h.kind, h.verdict]), [

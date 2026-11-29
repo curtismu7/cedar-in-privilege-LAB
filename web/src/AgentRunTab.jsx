@@ -18,6 +18,7 @@ const BASE_MS = 650;
 // What a finished run says, read from its calls only (nothing the door did not produce). Held and a step-up that failed both mean the hold stands.
 export function outcomeOf(run) {
   const calls = (run && run.calls) || [];
+  if (!calls.some((c) => c.kind === "call")) return null;   // nothing reached the door (the agent had no tool to call): nothing was allowed, refused or held
   if (calls.some((c) => c.verdict === "refused")) return "DENY";
   if (calls.some((c) => c.verdict === "rejected")) return "HOLD";
   const last = new Map();
@@ -28,6 +29,7 @@ export function outcomeOf(run) {
 
 export function summaryOf(run) {
   const calls = (run && run.calls) || [];
+  if (!calls.some((c) => c.kind === "call")) return "No call reached the door";
   return calls.map((c) => (c.kind === "approval" ? (c.ok ? "approval recorded" : "step-up failed, no approval") : `${c.tool} ${c.verdict.toUpperCase()}`)).join(", ");
 }
 
@@ -44,12 +46,12 @@ function StepUpFields({ prefix, factor, setFactor, otp, setOtp }) {
       <div className="flow-controls" role="radiogroup" aria-label="Approver step-up factor">
         {FACTORS.map((f) => (
           <label key={f.id} className="hint">
-            <input type="radio" name={`${prefix}-factor`} value={f.id} checked={factor === f.id} onChange={() => setFactor(f.id)} data-testid={`${prefix}-factor-${f.id}`} /> {f.label}
+            <input type="radio" name={`ar-${prefix}-factor`} value={f.id} checked={factor === f.id} onChange={() => setFactor(f.id)} data-testid={`${prefix}-factor-${f.id}`} /> {f.label}
           </label>
         ))}
         {factor === "otp" && (
-          <label className="hint" htmlFor={`${prefix}-otp`}>Code (demo OTP <code>{DEMO_OTP}</code>){" "}
-            <input id={`${prefix}-otp`} type="text" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} data-testid={`${prefix}-otp`} />
+          <label className="hint" htmlFor={`ar-${prefix}-otp`}>Code (demo OTP <code>{DEMO_OTP}</code>){" "}
+            <input id={`ar-${prefix}-otp`} type="text" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} data-testid={`${prefix}-otp`} />
           </label>
         )}
       </div>
@@ -57,18 +59,32 @@ function StepUpFields({ prefix, factor, setFactor, otp, setOtp }) {
   );
 }
 
+// Arrow keys, Home and End move between the tabs of a tablist (roving tabindex): the selected tab is the one in the Tab order.
+export function tabKeys(ids, current, choose, domId) {
+  return (e) => {
+    const at = ids.indexOf(current);
+    const next = e.key === "ArrowRight" ? ids[(at + 1) % ids.length] : e.key === "ArrowLeft" ? ids[(at - 1 + ids.length) % ids.length] : e.key === "Home" ? ids[0] : e.key === "End" ? ids[ids.length - 1] : null;
+    if (!next) return;
+    e.preventDefault();
+    choose(next);
+    const el = document.getElementById(domId(next));
+    if (el) el.focus();
+  };
+}
+
 // The lab's own panels under the evidence views, one at a time (tabs, not one long column): what the door answered, the Cedar on the door, the API
 // calls and the mock token. They show a run that really ran. The Story asks for one with a cip:panel event.
 const PANELS = [["door", "What the door answered"], ["policies", "Cedar on the door"], ["calls", "API calls"], ["token", "Mock token"]];
 
 function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
-  const token = run.token;
+  const noCall = !run.calls.some((c) => c.kind === "call");
+  const token = noCall ? null : run.token;   // a run that made no call asked nobody for a token
   const show = (id) => panel !== id;
   return (
     <section className="run-panels" data-testid="run-panels" aria-label="The run in detail">
-      <div className="run-panels__tabs" role="tablist" aria-label="The run in detail">
+      <div className="run-panels__tabs" role="tablist" aria-label="The run in detail" onKeyDown={tabKeys(PANELS.map(([id]) => id), panel, setPanel, (id) => `rp-tab-${id}`)}>
         {PANELS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" id={`rp-tab-${id}`} aria-selected={panel === id} aria-controls={`rp-${id}`} data-testid={`rp-tab-${id}`} onClick={() => setPanel(id)}>{label}</button>
+          <button key={id} type="button" role="tab" id={`rp-tab-${id}`} tabIndex={panel === id ? 0 : -1} aria-selected={panel === id} aria-controls={`rp-${id}`} data-testid={`rp-tab-${id}`} onClick={() => setPanel(id)}>{label}</button>
         ))}
       </div>
       <div className="run-panel" id="rp-door" role="tabpanel" aria-labelledby="rp-tab-door" data-testid="run-calls" hidden={show("door")}>
@@ -105,7 +121,7 @@ function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
             <Json value={token.claims} label="Token claims (mock)" testId="token-claims" hot={["act", "sub", "scope", "mock"]} />
           </>
         ) : (
-          <p className="hint" data-testid="no-token">This run sends no token.</p>
+          <p className="hint" data-testid="no-token">{noCall ? "The agent made no call, so no token was requested." : "This run sends no token."}</p>
         )}
       </div>
     </section>
@@ -115,7 +131,7 @@ function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
 // The Agent run tab (the fleet's standard agent interface, docs/specs/2026-11-28-agent-run-cedar.md). Two ways to start a run, one place to watch it:
 // a scenario button (the use-case bar above, App.jsx) runs that scenario's own scripted calls; a typed or picked prompt asks the scripted agent, which
 // plans tools and calls the door. Either way the hops come from the server (`run.hops`, demo-hop/1) and the reply is derived from the run.
-export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
+export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0 }) {
   const [run, setRun] = useState({ hops: [], key: 0, raw: null, exchanges: null, via: null });
   const [turns, setTurns] = useState([]);
   const [history, setHistory] = useState([]);
@@ -146,7 +162,12 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
 
   const announceEnd = (ok) => window.dispatchEvent(new CustomEvent("cip:run-end", { detail: { ok } }));
 
-  // (A hold the approver satisfied is an "obligation" hop; the governance line speaks for the checks that decided the run, so it leaves those out.)
+  // The governance line speaks for the checks that decided the run: a hold the approver satisfied (an "obligation" hop once the receipt is ok) and a
+  // step-up that failed are not the checks that decided it.
+  const governedHops = (hops) => {
+    const approved = hops.some((h) => h.kind === "hitl-receipt" && h.verdict === "ok");
+    return hops.filter((h) => !(approved && h.verdict === "obligation") && !(h.kind === "step-up" && h.verdict === "deny"));
+  };
   // The run has been drawn (every hop, or it stopped on a hold): the turn gets its reply, derived from the run, and the Story is told the run ended.
   useEffect(() => {
     const p = pending.current;
@@ -154,7 +175,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
     pending.current = null;
     const outcome = live.held && !live.done ? "HOLD" : outcomeOf(run.raw);
     const text = p.text || `${summaryOf(run.raw)}.`;
-    setTurns((t) => t.map((x) => (x.id === p.id ? { ...x, working: false, who: "Agent", outcome, text, governance: governanceOf(run.hops.filter((h) => h.verdict !== "obligation")), approval: Boolean(p.approval) } : x)));
+    setTurns((t) => t.map((x) => (x.id === p.id ? { ...x, working: false, who: "Agent", outcome: outcome || undefined, text, governance: governanceOf(governedHops(run.hops)), approval: Boolean(p.approval) } : x)));
     announceEnd(true);
   }, [live.done, live.held, run.key, run.hops]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -165,7 +186,6 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
 
   const start = async (body, { url, you, tell, approval }) => {
     const mine = ++gen.current;
-    supersede();
     const id = ++seq.current;
     lastReq.current = { url, body, you, tell, approval };
     setError(null);
@@ -174,7 +194,11 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
     setTurns((t) => [...t, { id, you, working: true }]);
     window.dispatchEvent(new CustomEvent("cip:run-start"));
     const res = await postJson(url, body);
-    if (mine !== gen.current) { announceEnd(true); return; }
+    if (mine !== gen.current) {   // a newer press or a Reset took over while this request was out: its turn is dropped, not left working
+      setTurns((t) => t.map((x) => (x.id === id ? { ...x, working: false, who: "Agent", text: "Replaced by a newer run." } : x)));
+      announceEnd(true);
+      return;
+    }
     const raw = res.body && (res.body.run || res.body);
     if (res.status !== 200 || !raw || !raw.calls || !raw.hops) {
       setTurns((t) => t.filter((x) => x.id !== id));
@@ -182,6 +206,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
       announceEnd(false);
       return;
     }
+    supersede();   // only now: a request that failed leaves the run still on screen as it was
     pending.current = { id, text: tell ? tell(res.body) : null, approval };
     flushSync(() => {
       setAnswer(url === "/api/agent/ask" ? res.body : null);
@@ -197,20 +222,22 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
     setAnswer(null);
     if (scenario.stepUp) {
       supersede(); gen.current += 1; setStepPending(scenario); setStepFactor("push"); setStepOtp("");
-      setTurns((t) => [...t, { id: ++seq.current, you: `Run: ${scenario.label}`, who: "Agent", text: "This scenario's approval needs the approver's step-up (mock PingID). Pick the factor below, then run.", outcome: "HOLD" }]);
+      setTurns((t) => [...t, { id: ++seq.current, you: `Run: ${scenario.label}`, who: "Agent", text: "This scenario's approval needs the approver's step-up (mock PingID). Pick the factor below, then run.", outcome: "HOLD", stepUpAsk: true }]);
     } else {
       runScenario(scenario, null);
     }
-  }, [scenario && scenario.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scenario && scenario.id, pressKey]); // eslint-disable-line react-hooks/exhaustive-deps   (pressKey: pressing the active scenario again runs it again)
 
   useEffect(() => {
     if (!resetKey) return;
     gen.current += 1;
+    const drawing = pending.current;
     pending.current = null;
     lastReq.current = null;
     setRun((r) => ({ hops: [], key: r.key + 1, raw: null, exchanges: null, via: null }));
     setTurns([]); setHistory([]); setSelected(null); setError(null); setAnswer(null); setStepPending(null);
     window.dispatchEvent(new CustomEvent("cip:reset"));
+    if (drawing) announceEnd(true);   // the run that was still being drawn never got its end: a page waiting on it must not wait for ever
   }, [resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const noDoor = (text) => {
@@ -234,10 +261,10 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
   };
 
   // Approve: the same prompt again with one simulated approval; the same run key, so the reveal carries on from the hold.
-  const approve = async () => {
+  const approve = async (replay) => {
     if (!answer || !scenario) return;
-    const body = { prompt: answer.run.prompt, scenario: scenario.id, approved: true };
-    if (scenario.stepUp) body.stepUp = factor === "otp" ? { factor, otp } : { factor };
+    const body = replay || { prompt: answer.run.prompt, scenario: scenario.id, approved: true };   // Retry repeats exactly the request that failed
+    if (!replay && scenario.stepUp) body.stepUp = factor === "otp" ? { factor, otp } : { factor };
     const mine = ++gen.current;
     const turn = [...turns].reverse().find((x) => x.approval === false || x.outcome === "HOLD") || turns[turns.length - 1];
     lastReq.current = { url: "/api/agent/ask", body, you: null, tell: askReply, approval: true, again: true };
@@ -245,7 +272,11 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
     window.dispatchEvent(new CustomEvent("cip:run-start"));
     setTurns((t) => t.map((x) => (turn && x.id === turn.id ? { ...x, working: true, outcome: undefined } : x)));
     const res = await postJson("/api/agent/ask", body);
-    if (mine !== gen.current) { announceEnd(true); return; }
+    if (mine !== gen.current) {
+      setTurns((t) => t.map((x) => (turn && x.id === turn.id ? { ...x, working: false, outcome: "HOLD" } : x)));
+      announceEnd(true);
+      return;
+    }
     if (res.status !== 200 || !res.body || !res.body.run || !res.body.run.hops) {
       setTurns((t) => t.map((x) => (turn && x.id === turn.id ? { ...x, working: false, outcome: "HOLD" } : x)));
       setError(`The agent could not run: ${failureText(res.status, res.body)}`);
@@ -262,7 +293,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
   const retry = () => {
     const r = lastReq.current;
     if (!r) return;
-    if (r.again) return approve();
+    if (r.again) return approve(r.body);
     return start(r.body, r);
   };
 
@@ -277,7 +308,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
         (simulated){approver ? `, ${approver.approver}` : ""}.
       </p>
       {answer.stepUp && <StepUpFields prefix="ask" factor={factor} setFactor={setFactor} otp={otp} setOtp={setOtp} />}
-      <button type="button" className="primary" data-testid="ask-approve-btn" disabled={busy} onClick={approve}>
+      <button type="button" className="primary" data-testid="ask-approve-btn" disabled={busy} onClick={() => approve()}>
         Approve{answer.stepUp ? " after the step-up" : ""} (simulated), then the agent retries
       </button>
     </div>
@@ -296,11 +327,12 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org }) {
   ) : null;
 
   const turnsView = turns.map((t, i) => (i === turns.length - 1 && !t.working
-    ? { ...t, extra: t.extra || (stepUpCard && t.outcome === "HOLD" && !run.raw ? stepUpCard : approvalCard) }
+    ? { ...t, extra: t.extra || (stepUpCard && t.stepUpAsk ? stepUpCard : approvalCard) }
     : t));
   const last = turns[turns.length - 1];
-  const reply = live.done || live.held ? { outcome: live.held && !live.done ? "HOLD" : outcomeOf(run.raw), text: summaryOf(run.raw) } : null;
-  const status = busy || live.playing ? "running" : live.held || stepPending ? "held" : live.done ? (reply.outcome === "DENY" ? "refused" : "done") : "ready";
+  const finished = live.done || live.held ? (live.held && !live.done ? "HOLD" : outcomeOf(run.raw)) : null;
+  const reply = finished ? { outcome: finished, text: summaryOf(run.raw) } : null;   // no verdict banner for a run in which nothing reached the door
+  const status = busy || live.playing ? "running" : live.held || stepPending ? "held" : live.done ? (finished === "DENY" ? "refused" : "done") : "ready";
 
   const prompts = (scenario && scenario.prompts) || [];
   const chips = scenario

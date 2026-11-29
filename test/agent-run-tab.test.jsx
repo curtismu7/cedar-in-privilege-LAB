@@ -265,7 +265,149 @@ describe("outcomeOf and summaryOf read only what the run says", () => {
     expect(outcomeOf(runScenario(byId("stepup-2-refused"), undefined, { factor: "push" }))).toBe("HOLD");
     expect(outcomeOf(runScenario(byId("hold-2-approve")))).toBe("PERMIT");
     expect(outcomeOf(runScenario(byId("actsub-1-baseline")))).toBe("PERMIT");
-    expect(outcomeOf(null)).toBe("PERMIT");
+    expect(outcomeOf(null)).toBe(null);   // nothing reached the door: not allowed, refused or held
+    expect(outcomeOf({ calls: [] })).toBe(null);
     expect(summaryOf(runScenario(byId("hold-2-approve")))).toBe("SearchIndexTool HELD, approval recorded, SearchIndexTool ALLOWED");
+  });
+});
+
+// Regressions found by the independent review of this change.
+describe("the Agent run tab: review findings", () => {
+  const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
+
+  it("a step-up scenario picked AFTER an earlier run still shows its factor card (it was gated on there being no earlier run)", async () => {
+    const sent = mockServer();
+    const { rerender } = render(<AgentRunTab scenario={view("hold-1-held")} resetKey={0} />);
+    await drawn();
+    rerender(<AgentRunTab scenario={view("stepup-1-approve")} resetKey={0} />);
+    await screen.findByTestId("stepup-panel");
+    fireEvent.click(screen.getByTestId("stepup-run"));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/api/run", scenario: "stepup-1-approve", stepUp: { factor: "push" } }));
+  });
+
+  it("the step-up fields have names and ids of their own (the Tour's step-up panel is another form on the same document)", async () => {
+    mockServer();
+    render(<AgentRunTab scenario={view("stepup-1-approve")} resetKey={0} />);
+    const panel = await screen.findByTestId("stepup-panel");
+    for (const r of panel.querySelectorAll("input[type=radio]")) expect(r.name).toBe("ar-stepup-factor");
+    fireEvent.click(screen.getByTestId("stepup-factor-otp"));
+    expect(screen.getByTestId("stepup-otp").id).toBe("ar-stepup-otp");
+  });
+
+  it("a run superseded while its request is out does not leave its turn working for ever, and each start still gets one end", async () => {
+    const seen = [];
+    const rec = (e) => seen.push(e.type);
+    window.addEventListener("cip:run-start", rec); window.addEventListener("cip:run-end", rec);
+    const first = deferred();
+    let n = 0;
+    global.fetch = (path, opts) => {
+      const body = JSON.parse(opts.body);
+      n += 1;
+      if (n === 1) return first.promise.then(() => j(runScenario(byId(body.scenario))));
+      return j(runScenario(byId(body.scenario)));
+    };
+    const { rerender } = render(<AgentRunTab scenario={view("scope-1-without")} resetKey={0} />);
+    rerender(<AgentRunTab scenario={view("scope-2-with")} resetKey={0} />);
+    await drawn();
+    first.resolve();
+    await waitFor(() => expect(screen.getAllByTestId("turn-answer-text").map((t) => t.textContent)).toContain("Replaced by a newer run."));
+    expect(screen.getByTestId("composer-send").textContent).toBe("Send");   // not "Running…"
+    expect(seen.filter((t) => t === "cip:run-start").length).toBe(seen.filter((t) => t === "cip:run-end").length);
+    window.removeEventListener("cip:run-start", rec); window.removeEventListener("cip:run-end", rec);
+  });
+
+  it("Reset while a request is out ends that run for the Story (no start is left without an end)", async () => {
+    const seen = [];
+    const rec = (e) => seen.push(e.type);
+    window.addEventListener("cip:run-start", rec); window.addEventListener("cip:run-end", rec);
+    const slow = deferred();
+    global.fetch = (path, opts) => slow.promise.then(() => j(runScenario(byId(JSON.parse(opts.body).scenario))));
+    const { rerender } = render(<AgentRunTab scenario={view("scope-1-without")} resetKey={0} />);
+    rerender(<AgentRunTab scenario={view("scope-1-without")} resetKey={1} />);
+    slow.resolve();
+    await waitFor(() => expect(seen.filter((t) => t === "cip:run-end").length).toBe(1));
+    expect(seen.filter((t) => t === "cip:run-start").length).toBe(1);
+    expect(screen.queryAllByTestId("turn")).toHaveLength(0);
+    window.removeEventListener("cip:run-start", rec); window.removeEventListener("cip:run-end", rec);
+  });
+
+  it("pressing the scenario that is already active runs it again", async () => {
+    const sent = mockServer();
+    const { rerender } = render(<AgentRunTab scenario={view("scope-2-with")} pressKey={1} resetKey={0} />);
+    await drawn();
+    rerender(<AgentRunTab scenario={view("scope-2-with")} pressKey={2} resetKey={0} />);
+    await waitFor(() => expect(sent.filter((x) => x.path === "/api/run")).toHaveLength(2));
+  });
+
+  it("a held run is drawn to its last hop (the reveal waits on the LAST hold only), and a failed step-up shows the step-up and the retry", async () => {
+    mockServer();
+    const { unmount } = render(<AgentRunTab scenario={view("hold-1-held")} resetKey={0} />);
+    await drawn();
+    expect(screen.getByTestId("evidence-count").textContent).toBe("4 of 4 hops");
+    unmount();
+    const sent = mockServer();
+    render(<AgentRunTab scenario={view("stepup-2-refused")} resetKey={0} />);
+    fireEvent.click(await screen.findByTestId("stepup-run"));
+    await drawn();
+    expect(sent.at(-1).stepUp).toEqual({ factor: "push" });
+    const hops = runScenario(byId("stepup-2-refused"), undefined, { factor: "push" }).hops.length;
+    expect(screen.getByTestId("evidence-count").textContent).toBe(`${hops - 1} of ${hops} hops`);   // the receipt that never ran is the one hop not reached: it is listed as "not in this path"
+    expect(screen.getByTestId("verdict-approval-1").textContent).toBe("STEP-UP FAILED");
+  });
+
+  it("a prompt that plans no tool shows no verdict (not ALLOWED), no token, and says no call reached the door", async () => {
+    mockServer();
+    render(<AgentRunTab scenario={view("actsub-2-gate")} resetKey={0} />);
+    await drawn();
+    typeAndSend("hello there");
+    await screen.findByTestId("ask-no-calls");
+    await waitFor(() => expect(lastAnswer()).toBe(CAN_DO));
+    expect(banner()).toBeNull();
+    expect(screen.getAllByTestId("turn").at(-1).textContent).not.toMatch(/PERMIT|ALLOWED/);
+    expect(screen.getByTestId("no-token").textContent).toMatch(/no call, so no token was requested/);
+    expect(screen.queryByTestId("mock-token")).toBeNull();
+  });
+
+  it("Retry of a failed Approve repeats that request exactly, not the factor or code typed since", async () => {
+    const sent = [];
+    let down = false;
+    global.fetch = (path, opts) => {
+      const body = JSON.parse(opts.body);
+      sent.push({ path, ...body });
+      if (down && body.approved) return Promise.reject(new TypeError("Failed to fetch"));
+      if (path === "/api/run") return j(runScenario(byId(body.scenario), undefined, body.stepUp));
+      return j(askAgent({ prompt: body.prompt, scenario: byId(body.scenario), approved: body.approved === true, stepUp: body.stepUp || null }));
+    };
+    render(<AgentRunTab scenario={view("stepup-1-approve")} resetKey={0} />);
+    await screen.findByTestId("stepup-panel");
+    typeAndSend(byId("stepup-1-approve").prompt);
+    await screen.findByTestId("ask-approve", {}, { timeout: 8000 });
+    fireEvent.click(screen.getByTestId("ask-factor-otp"));
+    fireEvent.change(screen.getByTestId("ask-otp"), { target: { value: "123123" } });
+    down = true;
+    fireEvent.click(screen.getByTestId("ask-approve-btn"));
+    await screen.findByTestId("run-error");
+    const failed = sent.at(-1);
+    fireEvent.change(screen.getByTestId("ask-otp"), { target: { value: "000000" } });   // edited after the failure
+    down = false;
+    fireEvent.click(screen.getByText("Retry"));
+    await waitFor(() => expect(sent.length).toBe(failed ? sent.indexOf(failed) + 2 : 0));
+    expect(sent.at(-1)).toEqual(failed);
+  });
+
+  it("the run's detail tabs move with the arrow keys and only the selected tab is in the Tab order", async () => {
+    mockServer();
+    render(<AgentRunTab scenario={view("scope-2-with")} resetKey={0} />);
+    await drawn();
+    const first = screen.getByTestId("rp-tab-door");
+    expect(first.tabIndex).toBe(0);
+    expect(screen.getByTestId("rp-tab-calls").tabIndex).toBe(-1);
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(screen.getByTestId("rp-tab-policies").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("rp-tab-policies").tabIndex).toBe(0);
+    fireEvent.keyDown(screen.getByTestId("rp-tab-policies"), { key: "End" });
+    expect(screen.getByTestId("rp-tab-token").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("run-token").hidden).toBe(false);
+    expect(screen.getByTestId("run-calls").hidden).toBe(true);
   });
 });

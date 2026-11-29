@@ -23,7 +23,7 @@ const ASK_SEND = '[data-testid=wtt] .wtt__chip';
 const ASK_APPROVE = '[data-testid=ask-approve-btn]';
 const ASK_CALLS = '[data-testid=ask-calls]';
 
-export const STEPS = [
+const RAW_STEPS = [
   { key: 'opening', type: 'slide', trigger: 'load' },
 
   // ---- banner: what is simulated
@@ -85,6 +85,10 @@ export const STEPS = [
 
   { key: 'closing', type: 'slide', trigger: 'load' },
 ];
+
+// Every bubble whose target lives in the Agent run tab opens that tab first (a viewer on the Tour, or on an old #flow link, would otherwise see a
+// bubble pointing at nothing); the banner is above every tab, and the Set up / Is / Measured bubbles name their own tab.
+export const STEPS = RAW_STEPS.map((s) => (s.type === 'bubble' && !s.tab && s.target !== BANNER ? { ...s, tab: 'agent' } : s));
 
 // Bubbles only Story has (no video exists yet): none. Wording only a video would use: none.
 export const STORY_ONLY = [];

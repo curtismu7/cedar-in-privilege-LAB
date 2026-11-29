@@ -10,7 +10,7 @@ import { TALK_TRACK } from "./talkTrack.js";
 import "./top-menu/top-menu.css";
 import SimulationBanner from "./Banner.jsx";
 import FlowSim from "./FlowSim.jsx";
-import AgentRunTab from "./AgentRunTab.jsx";
+import AgentRunTab, { tabKeys } from "./AgentRunTab.jsx";
 import RealRunPanel from "./RealRunPanel.jsx";
 import ScenarioPicker from "./ScenarioPicker.jsx";
 import Evidence from "./Evidence.jsx";
@@ -55,6 +55,7 @@ export default function App() {
   const info = useApi("/api/info", [reloadKey]);
   const [source, setSource] = useState("mock");
   const [activeScenario, setActiveScenario] = useState(null);
+  const [pressKey, setPressKey] = useState(0);   // every press of a scenario button, so pressing the active one again runs it again
   const [resetKey, setResetKey] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [theme, setTheme] = useState(() => {
@@ -145,7 +146,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden="true">◆</span>
           Cedar in Privilege
         </div>
-        <nav className="shell-nav" role="tablist" aria-label="Sections">
+        <nav className="shell-nav" role="tablist" aria-label="Sections" onKeyDown={tabKeys(SECTIONS, section, (id) => { try { window.history.replaceState(null, "", `#${id}`); } catch { /* no address to update */ } setSection(id); }, (id) => `tab-${id}`)}>
           {[
             ["agent", "Agent run"],
             ["flow", "Tour"],
@@ -153,7 +154,7 @@ export default function App() {
             ["is", "Is / Is not"],
             ["evidence", "Measured"]
           ].map(([id, label]) => (
-            <a key={id} href={`#${id}`} role="tab" id={`tab-${id}`} aria-selected={section === id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>
+            <a key={id} href={`#${id}`} role="tab" id={`tab-${id}`} tabIndex={section === id ? 0 : -1} aria-controls={`pane-${id}`} aria-selected={section === id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>
           ))}
         </nav>
         <div className="shell-right" ref={modeBox}>
@@ -204,7 +205,7 @@ export default function App() {
             Agent run keeps its state while another tab is open. The Tour pane is mounted only while it is open: its diagram runs the active
             scenario on its own, so a hidden copy would run it a second time. The hash always names the section itself. */}
         <div className="tab-panes">
-          <div className="tab-pane" data-testid={`pane-agent`} role="tabpanel" aria-labelledby="tab-agent" hidden={section !== "agent"}>
+          <div className="tab-pane" id="pane-agent" data-testid={`pane-agent`} role="tabpanel" aria-labelledby="tab-agent" hidden={section !== "agent"}>
             <section className="card intro intro-compact" data-testid="intro">
               <h1>How Cedar AI policies work in PingOne Privilege.</h1>{" "}
               <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Simulated in a mock door; only the act.sub case is measured on a real tenant. More on the Tour tab.</p>
@@ -215,12 +216,12 @@ export default function App() {
               </aside>
             )}
             <section className="card use-case-bar" data-testid="tour-cases" aria-label="Use cases">
-              <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={setActiveScenario} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact />
+              <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={(s) => { setActiveScenario(s); setPressKey((k) => k + 1); }} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact />
             </section>
             {source === "real" && <RealRunPanel />}
-            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} />
+            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} />
           </div>
-          <div className="tab-pane" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
+          <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
             {section === "flow" && (
               <>
                 <section className="card intro" data-testid="intro-full">
@@ -236,13 +237,13 @@ export default function App() {
               </>
             )}
           </div>
-          <div className="tab-pane" data-testid={`pane-setup`} hidden={section !== "setup"}>
+          <div className="tab-pane" id="pane-setup" data-testid={`pane-setup`} role="tabpanel" aria-labelledby="tab-setup" hidden={section !== "setup"}>
             <SetupGuide guide={data && data.guide} />
           </div>
-          <div className="tab-pane" data-testid={`pane-is`} hidden={section !== "is"}>
+          <div className="tab-pane" id="pane-is" data-testid={`pane-is`} role="tabpanel" aria-labelledby="tab-is" hidden={section !== "is"}>
             <IsIsNot panel={data && data.isIsNot} />
           </div>
-          <div className="tab-pane" data-testid={`pane-evidence`} hidden={section !== "evidence"}>
+          <div className="tab-pane" id="pane-evidence" data-testid={`pane-evidence`} role="tabpanel" aria-labelledby="tab-evidence" hidden={section !== "evidence"}>
             <Evidence evidence={data && data.evidence} />
           </div>
         </div>

@@ -275,6 +275,38 @@ describe("the page", () => {
     expect(screen.queryByTestId("flow-sim")).toBeNull();
   });
 
+  it("the page tabs follow the tab pattern: arrow keys move, only the selected tab is in the Tab order, every tab names its panel and every panel its tab", async () => {
+    mockFetch();
+    render(<App />);
+    const list = await screen.findByRole("tablist", { name: "Sections" });
+    const tabs = within(list).getAllByRole("tab");
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    for (const t of tabs) {
+      const panel = document.getElementById(t.getAttribute("aria-controls"));
+      expect(panel, t.textContent).not.toBeNull();
+      expect(panel.getAttribute("role")).toBe("tabpanel");
+      expect(panel.getAttribute("aria-labelledby")).toBe(t.id);
+    }
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
+    fireEvent.keyDown(tabs[1], { key: "End" });
+    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tabs[4], { key: "ArrowRight" });
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("pressing the active scenario button again runs it again", async () => {
+    const calls = mockFetch();
+    render(<App />);
+    await pick("No policy: baseline");
+    await ran();
+    const runs = () => calls.filter((c) => c.path === "/api/run").length;
+    expect(runs()).toBe(1);
+    fireEvent.click(await screen.findByRole("button", { name: "No policy: baseline" }));
+    await waitFor(() => expect(runs()).toBe(2));
+  });
+
   it("old links still land where they did: #flow opens the Tour, #setup, #is and #evidence their tabs, an empty hash opens Agent run", async () => {
     for (const [hash, name] of [["#flow", "Tour"], ["#setup", "Set up"], ["#is", "Is / Is not"], ["#evidence", "Measured"], ["", "Agent run"]]) {
       history.replaceState(null, "", location.pathname + hash);
