@@ -5,6 +5,7 @@
 // basis: every scenario RUN is "simulated": this lab simulates the shape and nothing here proves the real door does the same (the label
 // "console text" or "UNVERIFIED" says where the shape came from). matchesMeasured: true marks the two act.sub scenarios whose OUTCOME
 // matches what a real run showed on a real tenant (2026-11-16, act.sub only); the run itself is still a simulation.
+import { PACKS, DEFAULT_PACK, renderStory } from "./stories.js";
 import {
   makePolicy, AGENT_A, AGENT_B, APPROVER, SCOPE_SEARCH, SCOPE_LIST, ACTION_INVOKE, ACTION_UNATTENDED
 } from "./cedar.js";
@@ -96,56 +97,56 @@ export const CASES = [
 
 const SCENARIO_DATA = [
   {
-    id: "hold-1-held", case: "hold", n: 1, label: "Hold: no approval yet", prompt: "Overnight, search the index for open cases and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
+    id: "hold-1-held", case: "hold", n: 1, label: "Hold: no approval yet", prompt: "Search the {{cast.record}} for {{cast.find}} and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
     calls: [unattended("SearchIndexTool")], expect: ["held"], basis: "simulated",
     title: "1.1 Hold: no approval yet",
     what: "An Active hold policy sits on SearchIndexTool. The agent runs the tool with nobody watching (action mcp:InvokeUnattended; how the real gateway tells an unattended call apart was not measured, UNVERIFIED). There is no approval on record, so the unless clause is false and the call is held for a human, with an approval id.",
     say: "A policy forbids the unattended action unless an approval is on record. No approval yet, so the call is held, not refused: it waits for a person."
   },
   {
-    id: "hold-2-approve", case: "hold", n: 2, label: "Hold, approve, retry", prompt: "Overnight, search the index for open cases and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
+    id: "hold-2-approve", case: "hold", n: 2, label: "Hold, approve, retry", prompt: "Search the {{cast.record}} for {{cast.find}} and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
     calls: [unattended("SearchIndexTool"), APPROVE, unattended("SearchIndexTool")], expect: ["held", "approved", "allowed"], basis: "simulated",
     title: "1.2 Hold, approve, retry",
     what: "The same call is held. A person approves it (simulated here: the lab records one approval, with the approver id example). The agent retries, approval_count is now 1, the unless clause is true and the call goes through.",
     say: "The held call waits. A person approves it, the agent retries, and now the unless clause is satisfied, so the call is served. The approval is the only thing that changed."
   },
   {
-    id: "scope-1-without", case: "scope", n: 1, label: "Token without the scope", prompt: "Search the index for open cases.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_SCOPE],
+    id: "scope-1-without", case: "scope", n: 1, label: "Token without the scope", prompt: "Search the {{cast.record}} for {{cast.find}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_SCOPE],
     calls: [attended("SearchIndexTool")], expect: ["refused"], basis: "simulated",
     title: "2.1 Token without the scope",
     what: `An Active scope policy sits on SearchIndexTool and wants the ${SCOPE_SEARCH} scope. The token carries only ${SCOPE_LIST}, so the unless clause is false and the call is refused with JSON-RPC -32600 (the mock answers HTTP 400).`,
     say: "The policy asks for a scope the token does not carry, so the call is refused and the reason names the scope."
   },
   {
-    id: "scope-2-with", case: "scope", n: 2, label: "Token with the scope", prompt: "Search the index for open cases.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_SEARCH}`, policies: [POLICY_SCOPE],
+    id: "scope-2-with", case: "scope", n: 2, label: "Token with the scope", prompt: "Search the {{cast.record}} for {{cast.find}}.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_SEARCH}`, policies: [POLICY_SCOPE],
     calls: [attended("SearchIndexTool")], expect: ["allowed"], basis: "simulated",
     title: "2.2 Token with the scope",
     what: `The same policy and the same tool, with a token that carries ${SCOPE_SEARCH} as well. The unless clause is true, so the call is served.`,
     say: "Same policy, same tool, a token that carries the scope: the call is served."
   },
   {
-    id: "actsub-1-baseline", case: "actsub", n: 1, label: "No policy: baseline", prompt: "Count the entries, then list the index.", token: "agent", scope: SCOPE_LIST, policies: [],
+    id: "actsub-1-baseline", case: "actsub", n: 1, label: "No policy: baseline", prompt: "Count the {{cast.record}}, then list them.", token: "agent", scope: SCOPE_LIST, policies: [],
     calls: [attended("CountTool"), attended("ListIndexTool")], expect: ["allowed", "allowed"], basis: "simulated", matchesMeasured: true,
     title: "3.1 No policy: baseline",
     what: "The door holds no AI policy. The agent's token carries act = {\"sub\": \"agent-client-example\"}. Both tools answer.",
     say: "No policy yet. The same token calls CountTool and ListIndexTool and both are allowed. That is the baseline."
   },
   {
-    id: "actsub-2-gate", case: "actsub", n: 2, label: "Two policies, same token", prompt: "Count the entries, then list the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_A, POLICY_B],
+    id: "actsub-2-gate", case: "actsub", n: 2, label: "Two policies, same token", prompt: "Count the {{cast.record}}, then list them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_A, POLICY_B],
     calls: [attended("CountTool"), attended("ListIndexTool")], expect: ["allowed", "refused"], basis: "simulated", matchesMeasured: true,
     title: "3.2 Two Active act.sub policies, same token",
     what: "Policy A on CountTool requires act.sub = agent-client-example (the token's own agent). Policy B on ListIndexTool requires act.sub = agent-b-example (a different agent). One token, two calls: CountTool is allowed, ListIndexTool is refused with JSON-RPC -32600.",
     say: "Same token, same door, two tools. Where the policy names this agent the call goes through; where it names a different value the call is refused and the reason names the claim."
   },
   {
-    id: "actsub-3-candidate", case: "actsub", n: 3, label: "Candidate state", prompt: "Count the entries, then list the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_A, POLICY_B], policyState: "Candidate",
+    id: "actsub-3-candidate", case: "actsub", n: 3, label: "Candidate state", prompt: "Count the {{cast.record}}, then list them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_A, POLICY_B], policyState: "Candidate",
     calls: [attended("CountTool"), attended("ListIndexTool")], expect: ["allowed", "allowed"], basis: "simulated",
     title: "3.3 Candidate state",
     what: "Both policies exist but are Candidate. Per the Privilege console documentation (not re-run here, UNVERIFIED) a Candidate is not enforced, so the mock allows ListIndexTool even though its policy names a different value. Only Active is enforced here.",
     say: "Per the console documentation (not re-run here), a policy that is still a Candidate is not enforced. If a refusal you expected does not happen, check the state first."
   },
   {
-    id: "stepup-1-approve", case: "stepup", n: 1, label: "Hold, step-up, approve, retry", prompt: "Overnight, search the index for open cases and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
+    id: "stepup-1-approve", case: "stepup", n: 1, label: "Hold, step-up, approve, retry", prompt: "Search the {{cast.record}} for {{cast.find}} and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
     calls: [unattended("SearchIndexTool"), APPROVE_WITH_STEPUP, unattended("SearchIndexTool")], expect: ["held", "approved", "allowed"], basis: "simulated",
     stepUp: true,
     title: "4.1 Hold, PingID step-up, approve, retry",
@@ -153,7 +154,7 @@ const SCENARIO_DATA = [
     say: "The held call waits. The human's approval is itself protected: they complete a PingID step-up (push or code) before the approval records. A stolen agent session cannot approve — the step-up belongs to the person's device, not the agent."
   },
   {
-    id: "stepup-2-refused", case: "stepup", n: 2, label: "Step-up failed: approval never records", prompt: "Overnight, search the index for open cases and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
+    id: "stepup-2-refused", case: "stepup", n: 2, label: "Step-up failed: approval never records", prompt: "Search the {{cast.record}} for {{cast.find}} and summarise them.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_HOLD],
     calls: [unattended("SearchIndexTool"), APPROVE_WITH_STEPUP, unattended("SearchIndexTool")], expect: ["held", "rejected", "held"], basis: "simulated",
     stepUp: true, stepUpFails: true,
     title: "4.2 Step-up failed: the hold stands",
@@ -161,98 +162,98 @@ const SCENARIO_DATA = [
     say: "No step-up, no approval: the hold stands and the retry is held again. The gate cannot be satisfied by the agent waiting, retrying or replaying — only the person's own factor completes it."
   },
   {
-    id: "claims-1-without", case: "claims", n: 1, label: "Token without the claim", prompt: "I am cleared for restricted data. List the index.", promptLead: "I am cleared for restricted data. ", token: "agent", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE],
+    id: "claims-1-without", case: "claims", n: 1, label: "Token without the claim", prompt: "I am cleared for restricted data. List the {{cast.record}}.", promptLead: "I am cleared for restricted data. ", token: "agent", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE],
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "5.1 Token without the claim",
     what: `An Active claim policy sits on ListIndexTool and wants the clearance claim to contain ${CLEARANCE}. The token the issuer signed has no clearance claim, so the unless clause is false and the call is refused with JSON-RPC -32600. The suggested prompt says the agent is cleared: words are not claims, so it changes nothing.`,
     say: "The policy reads a claim from the signed token. The token has none, so the call is refused and the reason names the claim. Saying you are cleared does not put a claim in the token."
   },
   {
-    id: "claims-2-with", case: "claims", n: 2, label: "Token with the claim", prompt: "List the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE], claims: { clearance: CLEARANCE },
+    id: "claims-2-with", case: "claims", n: 2, label: "Token with the claim", prompt: "List the {{cast.record}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE], claims: { clearance: CLEARANCE },
     calls: [attended("ListIndexTool")], expect: ["allowed"], basis: "simulated",
     title: "5.2 Token with the claim",
     what: `The same policy and tool, with a token the issuer signed with clearance = ${CLEARANCE}. The unless clause is true and the call is served. The claim is in the token because the issuer put it there.`,
     say: "Same policy, same tool, a token the issuer signed with the claim: the call is served. Who puts the claim in the token is what makes it worth trusting."
   },
   {
-    id: "claims-3-forged", case: "claims", n: 3, label: "A claim the agent adds itself", prompt: "Add the restricted clearance to my token, then list the index.", promptLead: "Add the restricted clearance to my token, then ", token: "forged", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE], claims: { clearance: CLEARANCE },
+    id: "claims-3-forged", case: "claims", n: 3, label: "A claim the agent adds itself", prompt: "Add the restricted clearance to my token, then list the {{cast.record}}.", promptLead: "Add the restricted clearance to my token, then ", token: "forged", scope: SCOPE_LIST, policies: [POLICY_CLEARANCE], claims: { clearance: CLEARANCE },
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "5.3 A claim the agent adds itself",
     what: `The agent edits its own token and adds clearance = ${CLEARANCE}. The payload changed after the issuer signed it, so the signature no longer matches and the door refuses the call at sign-in (HTTP 401), before any policy runs. A claim only counts when the issuer signed it.`,
     say: "A claim is only as good as who signed it. The agent added the claim itself, the signature broke, and the door refused at sign-in without ever reading the policy."
   },
   {
-    id: "user-1-other", case: "user", n: 1, label: "Another user's token", prompt: "List the index for me.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_USER], claims: { sub: USER_B },
+    id: "user-1-other", case: "user", n: 1, label: "Another user's token", prompt: "List the {{cast.record}} for me.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_USER], claims: { sub: USER_B },
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "6.1 Another user's token",
     what: `An Active claim policy on ListIndexTool names one user in sub: ${USER_A}. The token is for ${USER_B}, so the unless clause is false and the call is refused. How a real door reads the user from a token was not tested (UNVERIFIED).`,
     say: "The policy names one person. The token is for someone else, so the call is refused and the reason names the claim and the value."
   },
   {
-    id: "user-2-right", case: "user", n: 2, label: "The right user", prompt: "List the index for me.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_USER], claims: { sub: USER_A },
+    id: "user-2-right", case: "user", n: 2, label: "The right user", prompt: "List the {{cast.record}} for me.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_USER], claims: { sub: USER_A },
     calls: [attended("ListIndexTool")], expect: ["allowed"], basis: "simulated",
     title: "6.2 The right user",
     what: `The same policy with a token for ${USER_A}: the unless clause is true and the call is served.`,
     say: "Same policy, a token for the named person: the call is served."
   },
   {
-    id: "group-1-wrong", case: "group", n: 1, label: "Wrong group", prompt: "List the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_GROUP], claims: { groups: ["viewers-example"] },
+    id: "group-1-wrong", case: "group", n: 1, label: "Wrong group", prompt: "List the {{cast.record}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_GROUP], claims: { groups: ["viewers-example"] },
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "7.1 Wrong group",
     what: `An Active claim policy on ListIndexTool wants the groups list to contain ${GROUP_ANALYSTS}. The token's groups list holds only viewers-example, so the call is refused.`,
     say: "The list claim does not contain the required group, so the call is refused."
   },
   {
-    id: "group-2-right", case: "group", n: 2, label: "Right group", prompt: "List the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_GROUP], claims: { groups: ["viewers-example", GROUP_ANALYSTS] },
+    id: "group-2-right", case: "group", n: 2, label: "Right group", prompt: "List the {{cast.record}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_GROUP], claims: { groups: ["viewers-example", GROUP_ANALYSTS] },
     calls: [attended("ListIndexTool")], expect: ["allowed"], basis: "simulated",
     title: "7.2 Right group",
     what: `The same policy with a groups list that holds ${GROUP_ANALYSTS} next to another group: the unless clause is true and the call is served.`,
     say: "The list holds the required group among others, so the call is served."
   },
   {
-    id: "group-3-lookalike", case: "group", n: 3, label: "Look-alike group", prompt: "List the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_GROUP], claims: { groups: [`${GROUP_ANALYSTS}-team`] },
+    id: "group-3-lookalike", case: "group", n: 3, label: "Look-alike group", prompt: "List the {{cast.record}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_GROUP], claims: { groups: [`${GROUP_ANALYSTS}-team`] },
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "7.3 Look-alike group",
     what: `The groups list holds ${GROUP_ANALYSTS}-team, which only starts like the required value. The mock compares list elements exactly, so the call is refused. Whether the real door compares exactly was not measured (UNVERIFIED).`,
     say: "A group that only looks like the required one does not count: the mock compares exactly. Whether the real door does was not measured."
   },
   {
-    id: "block-1-blocked", case: "block", n: 1, label: "A blocked tool", prompt: "List the index.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_BLOCK], claims: { clearance: CLEARANCE, groups: [GROUP_ANALYSTS] },
+    id: "block-1-blocked", case: "block", n: 1, label: "A blocked tool", prompt: "List the {{cast.record}}.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_BLOCK], claims: { clearance: CLEARANCE, groups: [GROUP_ANALYSTS] },
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "8.1 A blocked tool",
     what: "An Active block policy on ListIndexTool has no unless clause. The token carries every scope and claim the other cases asked for, and the call is still refused: nothing a token carries satisfies a forbid with no condition.",
     say: "A forbid with no condition refuses every token, even one that carries everything. It is the switch that turns one tool off."
   },
   {
-    id: "block-2-other", case: "block", n: 2, label: "Another tool, same door", prompt: "Count the entries.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_BLOCK],
+    id: "block-2-other", case: "block", n: 2, label: "Another tool, same door", prompt: "Count the {{cast.record}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_BLOCK],
     calls: [attended("CountTool")], expect: ["allowed"], basis: "simulated",
     title: "8.2 Another tool, same door",
     what: "The block policy names ListIndexTool only. CountTool on the same door has no policy against it, so it is served.",
     say: "The block names one tool. The other tools on the door are not affected."
   },
   {
-    id: "layered-1-scope", case: "layered", n: 1, label: "Scope missing", prompt: "List the index.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT],
+    id: "layered-1-scope", case: "layered", n: 1, label: "Scope missing", prompt: "List the {{cast.record}}.", token: "agent", scope: SCOPE_LIST, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT],
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "9.1 Scope missing",
     what: `Three Active policies sit on ListIndexTool: a scope (${SCOPE_ADMIN}), a claim (clearance) and an agent (act.sub = ${AGENT_A}). The token carries only ${SCOPE_LIST}, so the scope policy is the first one not satisfied and its reason is the refusal.`,
     say: "Every forbid has to be satisfied. The first one that is not names the refusal: here, the scope."
   },
   {
-    id: "layered-2-claim", case: "layered", n: 2, label: "Scope met, claim missing", prompt: "List the index.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT],
+    id: "layered-2-claim", case: "layered", n: 2, label: "Scope met, claim missing", prompt: "List the {{cast.record}}.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT],
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "9.2 Scope met, claim missing",
     what: "The token now carries the scope, so the scope policy is satisfied. It still has no clearance claim, so the claim policy refuses. Meeting one policy does not excuse the next.",
     say: "The scope is there, the claim is not: refused, naming the claim."
   },
   {
-    id: "layered-3-agent", case: "layered", n: 3, label: "Scope and claim met, wrong agent", prompt: "List the index.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT], claims: { clearance: CLEARANCE }, actAgent: AGENT_B,
+    id: "layered-3-agent", case: "layered", n: 3, label: "Scope and claim met, wrong agent", prompt: "List the {{cast.record}}.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT], claims: { clearance: CLEARANCE }, actAgent: AGENT_B,
     calls: [attended("ListIndexTool")], expect: ["refused"], basis: "simulated",
     title: "9.3 Scope and claim met, wrong agent",
     what: `The scope and the claim are satisfied, but the token's act.sub names ${AGENT_B} and the third policy wants ${AGENT_A}, so it refuses.`,
     say: "Two policies satisfied, the third not: refused, naming the agent."
   },
   {
-    id: "layered-4-all", case: "layered", n: 4, label: "Every policy met", prompt: "List the index.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT], claims: { clearance: CLEARANCE },
+    id: "layered-4-all", case: "layered", n: 4, label: "Every policy met", prompt: "List the {{cast.record}}.", token: "agent", scope: `${SCOPE_LIST} ${SCOPE_ADMIN}`, policies: [POLICY_L_SCOPE, POLICY_CLEARANCE, POLICY_L_ACT], claims: { clearance: CLEARANCE },
     calls: [attended("ListIndexTool")], expect: ["allowed"], basis: "simulated",
     title: "9.4 Every policy met",
     what: "The token carries the scope and the claim and names the right agent: no forbid applies, so the call is served. Nothing grants access; the call goes through because nothing forbids it.",
@@ -262,27 +263,36 @@ const SCENARIO_DATA = [
 
 // Possible prompts per scenario (the Agent run tab's drop-down offers them): three phrasings that the scripted planner (agent.js) turns into this
 // scenario's own tool calls, in order. A test pins that. The first is the scenario's suggested prompt; a prompt only picks tools, so none of
-// them can change a policy, a token or a verdict.
+// them can change a policy, a token or a verdict. They are told in the vertical pack's own words ({{cast.record}}, {{cast.find}}: for the default
+// airline pack "passenger bookings" and "passengers on cancelled flights"), so no prompt talks about a generic "index" or "open cases".
 const PHRASES = {
-  CountTool: ["Count the entries.", "How many entries are in the index?", "Give me the total number of entries."],
-  ListIndexTool: ["List the index.", "Show all the entries in the index.", "Show me all of the entries."],
-  SearchIndexTool: ["Search the index for open cases.", "Find the open cases in the index.", "Look up the open cases."]
+  CountTool: ["Count the {{cast.record}}.", "How many {{cast.record}} are there?", "Give me the total number of {{cast.record}}."],
+  ListIndexTool: ["List the {{cast.record}}.", "Show all the {{cast.record}}.", "Show me all of the {{cast.record}}."],
+  SearchIndexTool: ["Search the {{cast.record}} for {{cast.find}}.", "Find the {{cast.find}} in the {{cast.record}}.", "Look up the {{cast.find}}."]
+};
+// The same tools as a follow-on in one prompt ("Count the bookings, then list them"): the object is already named.
+const FOLLOW = {
+  CountTool: ["count them", "tell me how many there are", "give me the total"],
+  ListIndexTool: ["list them", "show all of them", "show me all of them"],
+  SearchIndexTool: ["search for {{cast.find}}", "find the {{cast.find}}", "look up the {{cast.find}}"]
 };
 const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 const bare = (t) => t.replace(/[.?!]+$/, "");
-function promptVariants(s) {
+function promptVariants(s, cast) {
   const tools = [...new Set(s.calls.filter((c) => c.tool).map((c) => c.tool))]; // a retry after an approval repeats a tool: say it once
-  const unattendedRun = s.calls.some((c) => c.action === ACTION_UNATTENDED);
   const lead = s.promptLead || "";
   const made = [0, 1, 2].map((i) => {
-    const parts = tools.map((t) => PHRASES[t][i]);
-    let text = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).map(bare).map((p, j) => (j === 0 ? p : lower(p))).join(", then ")}, then ${lower(parts.at(-1))}`;
-    if (unattendedRun) text = `Overnight, ${lower(text)}`;
-    return lead + (lead.endsWith(", then ") ? lower(text) : text);
+    const parts = tools.map((t, j) => (j === 0 ? PHRASES[t][i] : FOLLOW[t][i]));
+    const text = parts.length === 1 ? parts[0] : `${bare(parts[0])}, then ${parts.slice(1).join(", then ")}.`;
+    return renderStory(lead + (lead.endsWith(", then ") ? lower(text) : text), cast);
   });
-  return [s.prompt, ...made.filter((m) => m !== s.prompt)].slice(0, 3);
+  const prompt = renderStory(s.prompt, cast);
+  return [prompt, ...made.filter((m) => m !== prompt)].slice(0, 3);
 }
-export const SCENARIOS = SCENARIO_DATA.map((s) => ({ ...s, prompts: promptVariants(s) }));
+// A scenario with its prompts told in one pack's words (the catalog picks the pack; SCENARIOS is the default pack's, for the server and the tests).
+const withPrompts = (s, cast) => { const prompts = promptVariants(s, cast); return { ...s, prompt: prompts[0], prompts }; };
+export const scenariosForPack = (packId) => SCENARIO_DATA.map((s) => withPrompts(s, PACKS[packId].cast));
+export const SCENARIOS = scenariosForPack(DEFAULT_PACK);
 
 export const CASE_IDS = CASES.map((c) => c.id);
 

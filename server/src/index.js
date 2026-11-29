@@ -12,7 +12,7 @@ import { installNetguard } from "./netguard.js";
 import { hostGuard, writeGuard, parseAllowedHosts } from "./guards.js";
 import { realModeState, runRealProbe } from "./realMode.js";
 import { createHealth } from "./health.js";
-import { SCENARIOS, CASES, EVIDENCE, MOCK_NOTE, policiesFor } from "./scenarios.js";
+import { SCENARIOS, scenariosForPack, CASES, EVIDENCE, MOCK_NOTE, policiesFor } from "./scenarios.js";
 import { GUIDE, IS_IS_NOT } from "./guide.js";
 import { PACKS, storiesFor, packList, resolvePack } from "./stories.js";
 import { loadCustomerConfig } from "./customer.js";
@@ -310,7 +310,7 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
       door: DOOR,
       mockNote: MOCK_NOTE,
       cases: CASES,
-      scenarios: SCENARIOS.map(({ policies, policyState, calls, ...s }) => ({ ...s, policyState: policyState || "Active", policyCount: policies.length, callCount: calls.length })),
+      scenarios: scenariosForPack(pack).map(({ policies, policyState, calls, ...s }) => ({ ...s, policyState: policyState || "Active", policyCount: policies.length, callCount: calls.length })),
       guide: GUIDE,
       isIsNot: IS_IS_NOT,
       evidence: EVIDENCE

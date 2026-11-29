@@ -330,6 +330,24 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     ? { ...t, extra: t.extra || (stepUpCard && t.stepUpAsk ? stepUpCard : approvalCard) }
     : t));
   const last = turns[turns.length - 1];
+  const turnKey = turns.map((t) => `${t.id}${t.working ? 1 : 0}${t.outcome || ""}${t.text ? t.text.length : 0}${t.extra ? 1 : 0}`).join("|");
+  // The newest turn follows the visitor down the PAGE too. The conversation scrolls itself (the standard's smart scroll), but the columns start
+  // below the intro and the use-case bar, so a run started from a scenario button answered below the fold. Only when the conversation is following
+  // (the newest turn is in its own view): a visitor reading an earlier turn is not pulled away. Smooth unless the visitor asks for less motion.
+  useEffect(() => {
+    if (!turns.length) return;
+    const box = document.querySelector('[data-testid="conversation"]');
+    const el = box && box.querySelector(".turn:last-child");
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (r.bottom < b.top || r.top > b.bottom) return;   // parked on an earlier turn
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const dy = r.height + 32 > vh ? r.top - 16 : r.bottom > vh - 16 ? r.bottom - vh + 16 : r.top < 16 ? r.top - 16 : 0;
+    if (!dy) return;
+    const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof window.scrollBy === "function") window.scrollBy({ top: dy, behavior: calm ? "auto" : "smooth" });
+  }, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const finished = live.done || live.held ? (live.held && !live.done ? "HOLD" : outcomeOf(run.raw)) : null;
   const reply = finished ? { outcome: finished, text: summaryOf(run.raw) } : null;   // no verdict banner for a run in which nothing reached the door
   const status = busy || live.playing ? "running" : live.held || stepPending ? "held" : live.done ? (finished === "DENY" ? "refused" : "done") : "ready";
@@ -364,7 +382,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
           chips={chips}
           composer={{
             kind: "chat", onSubmit: submit, running: live.playing || busy, maxLength: MAX_PROMPT, history,
-            placeholder: scenario ? "Search the index for open cases." : "Pick a use case above first",
+            placeholder: scenario ? scenario.prompt : "Pick a use case above first",
             suggestions: prompts.length ? { label: `Possible prompts: ${scenario.label}`, items: prompts.map((p, i) => ({ id: `s${i}`, text: p })) } : undefined
           }} />}
         evidence={<EvidenceColumn
