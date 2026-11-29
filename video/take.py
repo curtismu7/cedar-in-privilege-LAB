@@ -128,7 +128,7 @@ with sync_playwright() as p:
                     btn = page.locator(f"[data-testid=scenario-{scen_id}]")
                     btn.scroll_into_view_if_needed()
                     turns_before = page.locator("[data-testid=turn]").count()
-                    btn.click()
+                    btn.click(no_wait_after=True, timeout=90000)
                     wait_answered(turns_before)
                 else:
                     page.evaluate("document.documentElement.classList.add('take-quiet')")   # the bubble steps aside while the hands work
@@ -141,11 +141,11 @@ with sync_playwright() as p:
                         box.click()
                         page.keyboard.type(text, delay=0 if REHEARSE else 45)
                         settle(900)
-                        page.click("[data-testid=composer-send]")
+                        page.click("[data-testid=composer-send]", no_wait_after=True, timeout=90000)
                         wait_answered(turns_before)
                     else:
                         turns_before = page.locator("[data-testid=turn]").count() - 1   # an approval answers inside the turn that was waiting
-                        page.click("[data-testid=ask-approve-btn]")
+                        page.click("[data-testid=ask-approve-btn]", no_wait_after=True, timeout=90000)
                         page.wait_for_selector("[data-testid=ask-approve]", state="detached", timeout=30000)
                         wait_answered(turns_before, new_turn=False)
                     page.evaluate("document.documentElement.classList.remove('take-quiet')")
