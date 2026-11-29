@@ -135,7 +135,7 @@ test("the shelf entry and the pack cards do not say a different agent was refuse
   assert.match(card.description, /policy naming a different value refuses the same token/);
   assert.match(card.description, /second agent was not tested/);
   const shelf = JSON.parse(read("docs/shelf-entry.json"));
-  assert.match(shelf.description, /one real agent/);
+  assert.match(shelf.description, /one agent, one run/);
 });
 
 test("the page says plainly the evaluator is not a Cedar engine and decides nothing real, in the banner, the help, the pack and the README", () => {
