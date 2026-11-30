@@ -135,7 +135,7 @@ test("the shelf entry and the pack cards do not say a different agent was refuse
   assert.match(card.description, /policy naming a different value refuses the same token/);
   assert.match(card.description, /second agent was not tested/);
   const shelf = JSON.parse(read("docs/shelf-entry.json"));
-  assert.match(shelf.description, /one real agent/);
+  assert.match(shelf.description, /one agent, one run/);
 });
 
 // The two lines of the mode modal, read from App.jsx's MODE_LINES (the file is JSX: it cannot be imported here).

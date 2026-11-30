@@ -60,8 +60,8 @@ test("R9 every key in the entry is one the registry keeps or one this lab docume
 
 test("the shelf description says what was measured: simulated here, only act.sub measured, one real agent; no second agent claim", () => {
   assert.ok(!/different agent refused/i.test(entry.description), entry.description);
-  assert.match(entry.description, /All three simulated here/);
-  assert.match(entry.description, /only act\.sub was measured, once, on a real tenant \(one real agent\)/);
+  assert.match(entry.description, /Simulated here/);
+  assert.match(entry.description, /only the act\.sub case was measured on a real tenant \(one agent, one run\)/);
 });
 
 test("the shelf entry names Demo, the provisional catalog id D135 and port 7820, with tags only from the sibling's list", () => {
@@ -69,5 +69,5 @@ test("the shelf entry names Demo, the provisional catalog id D135 and port 7820,
   assert.equal(entry.catalogId, "D135");
   assert.equal(entry.port, 7820);
   assert.equal(entry.url, "http://localhost:7820");
-  for (const t of entry.tags) assert.ok(["pingone-privilege", "pingfederate", "agent-identity", "authorization-policy", "simulated"].includes(t), t);
+  for (const t of entry.tags) assert.ok(["pingone-privilege", "pingfederate", "agent-identity", "authorization-policy", "cedar", "human-in-the-loop", "step-up", "pingid", "simulated"].includes(t), t);
 });

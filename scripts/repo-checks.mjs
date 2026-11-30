@@ -52,7 +52,9 @@ function walk(dir, out = []) {
 const VENDORED_ALLOWED = new Set(["standalone-ui.css", "demo-kit-conformance.mjs", "check-no-ai-attribution.sh", "check-ui-standard.sh"]);
 // The vendored floating-dialog files name the project they were ported from in their comments. They are byte-pinned (checked below), so they are
 // skipped here the same way.
-const VENDORED_DIRS = ["/web/src/floating-dialog/"];
+// The standard's agent-run, evidence and diagram-kit folders and the hop-detail copy are vendored byte for byte too (their pins are checked by
+// test/agent-run-pins.test.js and test/hop-detail-pin.test.js); their comments and catalog text name the projects they came from.
+const VENDORED_DIRS = ["/web/src/floating-dialog/", "/web/src/agent-run/", "/web/src/evidence/", "/web/src/diagram-kit/", "/server/src/vendor/"];
 
 let files = 0;
 for (const file of walk(root)) {

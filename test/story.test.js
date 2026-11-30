@@ -47,7 +47,7 @@ test('story (rule 29): the first page the viewer sees has a header naming the de
   assert.equal(first.type, 'slide', 'the first page is a slide');
   const slide = first.key === 'opening' ? captions.opening : captions.slides[first.key];
   assert.ok(slide && slide.header && slide.header.length > 3, `"${first.key}" has a header`);
-  assert.equal(captions.opening.header, 'Cedar in PingOne Privilege: three cases, one measured');
+  assert.equal(captions.opening.header, 'Cedar in PingOne Privilege: nine cases, one measured');
 });
 
 test('story: every step is well formed (a known trigger and type, a run-done step targets the page, no twin keys)', () => {
@@ -165,5 +165,14 @@ test('story: no console screenshot is tracked, and the assets folder is ignored 
   try {
     tracked = execFileSync('git', ['ls-files', '--', 'video/assets', '*.jpg', '*.jpeg', '*.png'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
   } catch { /* no git here: the ignore rule above still ran */ }
-  if (tracked) assert.deepEqual(tracked, []);
+  // The Ping mark the standard's spinner shows is the one image the lab ships (a vendored brand asset, pinned by test/agent-run-pins.test.js), not a screenshot.
+  if (tracked) assert.deepEqual(tracked.filter((f) => f !== 'web/public/branding/ping-logo.png'), []);
+});
+
+test('story: every bubble that points into the Agent run tab opens that tab first (an old #flow link or the Tour tab must not leave a bubble pointing at nothing)', async () => {
+  const { STEPS } = await import('../web/src/storyScript.js');
+  const inAgentRun = STEPS.filter((s) => s.type === 'bubble' && /scenario-|composer-|wtt|evidence-count|ask-calls|ask-approve/.test(String(s.target)));
+  assert.ok(inAgentRun.length >= 30);
+  for (const s of inAgentRun) assert.equal(s.tab, 'agent', s.key);
+  for (const s of STEPS.filter((x) => x.type === 'bubble' && ['setup', 'is', 'evidence'].includes(x.tab))) assert.notEqual(s.tab, 'agent');
 });

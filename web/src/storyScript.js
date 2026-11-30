@@ -10,16 +10,19 @@
 
 const INTRO = '[data-testid=intro]';
 const SCEN = (id) => `[data-testid=scenario-${id}]`;
-const RESULT = '[data-testid=flow-sim]';
+// A run's result is drawn in the Agent run tab's evidence column; its hop count ("nothing run yet" / "8 of 8 hops") is always on the page, so a bubble
+// that points at it is never left waiting for a run that cannot happen.
+const RESULT = '[data-testid=evidence-count]';
 const SETUP = '[data-testid=setup-guide]';
 const ISISNOT = '[data-testid=is-is-not]';
 const EVID = '[data-testid=evidence]';
-const ASK_PROMPT = '[data-testid=ask-prompt]';
-const ASK_SEND = '[data-testid=ask-send]';
+const ASK_PROMPT = '[data-testid=composer-input]';
+// The first "What to type" chip is the active scenario's suggested prompt: pressing it sends that prompt to the agent.
+const ASK_SEND = '[data-testid=wtt] .wtt__chip';
 const ASK_APPROVE = '[data-testid=ask-approve-btn]';
 const ASK_CALLS = '[data-testid=ask-calls]';
 
-export const STEPS = [
+const RAW_STEPS = [
   { key: 'opening', type: 'slide', trigger: 'load' },
 
   // ---- The press prompt belongs to the step BEFORE the run it starts (the pattern of the A2A lab). A step with prompt.press shows its bubble, says "press the
@@ -78,6 +81,10 @@ export const STEPS = [
 
   { key: 'closing', type: 'slide', trigger: 'load' },
 ];
+
+// Every bubble whose target lives in the Agent run tab opens that tab first (a viewer on the Tour, or on an old #flow link, would otherwise see a
+// bubble pointing at nothing); the Set up / Is / Measured bubbles name their own tab.
+export const STEPS = RAW_STEPS.map((s) => (s.type === 'bubble' && !s.tab ? { ...s, tab: 'agent' } : s));
 
 // Bubbles only Story has (no video exists yet): none. Wording only a video would use: none.
 export const STORY_ONLY = [];

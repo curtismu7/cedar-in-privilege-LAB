@@ -19,16 +19,16 @@
 # Opening Slide
 
 ## Header
-Cedar in PingOne Privilege: three cases, one measured
+Cedar in PingOne Privilege: nine cases, one measured
 
 ## Title
-Cedar in PingOne Privilege: three cases, one measured
+Cedar in PingOne Privilege: nine cases, one measured
 
 ## Lead
 Cedar is the rule engine inside the Privilege gateway: it can refuse a call, hold it for a human, or let it through.
 
 ## Column A: This walk
-- Three cases, simulated
+- Nine cases, simulated
 - One measured on a real tenant
 - Every claim labelled
 
@@ -38,7 +38,7 @@ Cedar is the rule engine inside the Privilege gateway: it can refuse a call, hol
 - Allow, refuse or hold
 
 ## Verdict
-Every run on this page is simulated; the mock door evaluates three rule shapes and decides nothing real.
+Every run on this page is simulated; the mock door evaluates five rule shapes and decides nothing real.
 
 ---
 
@@ -148,7 +148,7 @@ Without the policies both tools are served: sign-in is the only gate. This is th
 Now say it in words
 
 ## Text
-Case 1 again, this time with an agent. Picking a case sets the door's policies and fills in a prompt. The agent is scripted, not a model: it reads count, list or search, and the policies decide, not your words. Simulated.
+Case 1 again, this time with an agent. The use case you picked still sets the door's policies, and the prompt box offers prompts for it. The agent is scripted, not a model: it reads count, list or search, and the policies decide, not your words. Simulated.
 
 ---
 
@@ -378,7 +378,7 @@ This part is not a mock run: it is what happened on a real tenant on 2026-11-16,
 Where to go next
 
 ## Lead
-Three cases walked, one measured. The measured run's own lab is cedar-act-sub-LAB.
+Nine cases walked, one measured. The measured run's own lab is cedar-act-sub-LAB.
 
 ## Column A: Try next
 - Run the step-up case
