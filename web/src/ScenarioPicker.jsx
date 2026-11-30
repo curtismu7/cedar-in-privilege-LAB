@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { kindTitle, kindNote } from "./realKinds.js";
 
 const BASIS = {
   "matches-measured": { cls: "basis-measured", text: "outcome matches the real run (2026-11-16)" },
@@ -10,11 +11,15 @@ const BASIS = {
 // ONE case is shown at a time, picked from a dropdown (nine stacked on one page was too much). The other cases stay in the page, hidden, so a
 // scenario button anywhere can still be pressed by the Story or the film. The shown case follows the active scenario (pressing a scenario shows its
 // case) and the Story's `cip:case` event (it shows the case a bubble points into).
-export default function ScenarioPicker({ cases, scenarios, active, onSelect, stories, packs, pack, onPack, plain, compact }) {
+export default function ScenarioPicker({ cases, scenarios, active, onSelect, stories, packs, pack, onPack, plain, compact, realCases, source, onShown }) {
   const [picked, setPicked] = useState(null);
   const caseList = cases || [];
   const shown = picked && caseList.some((c) => c.id === picked) ? picked : (active && caseList.some((c) => c.id === active.case) ? active.case : (caseList[0] && caseList[0].id));
   useEffect(() => { if (active && active.case) setPicked(active.case); }, [active && active.id]);
+  // The page tells the Real run panel which case is shown. `realCases` is /api/info's per-case list: the label of each case (Real, Real (owner
+  // completes), Simulated) and, for a simulated one, why. Without it (info not loaded yet) no label is drawn rather than a guessed one.
+  const kindOf = (id) => (realCases || []).find((k) => k.id === id) || null;
+  useEffect(() => { if (onShown && shown) onShown(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onCase = (e) => { if (e.detail) setPicked(String(e.detail)); };
     window.addEventListener("cip:case", onCase);
@@ -48,7 +53,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
       {caseList.length > 0 && (
         <label className="case-control" htmlFor="case-select">Case{" "}
           <select id="case-select" data-testid="case-select" value={shown || ""} onChange={(e) => setPicked(e.target.value)}>
-            {caseList.map((c) => <option key={c.id} value={c.id}>{c.n}. {c.title}</option>)}
+            {caseList.map((c) => <option key={c.id} value={c.id}>{c.n}. {c.title}{kindOf(c.id) ? ` · ${kindTitle(kindOf(c.id))}` : ""}</option>)}
           </select>
           {!compact && <span className="hint"> {caseList.length} cases; pick one to see its scenarios.</span>}
         </label>
@@ -60,8 +65,10 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
             {c.n}. {c.title}{" "}
             <span className={`chip ${c.basis === "simulated" ? "basis-unmeasured" : c.basis === "measured once" ? "basis-measured" : "basis-partial"}`} data-testid={`case-basis-${c.id}`}>
               {c.basis === "simulated" ? "simulated here" : c.basis === "measured once" ? "measured once, 2026-11-16" : "simulated; step-up factor measured 2026-11-18"}
-            </span>
+            </span>{" "}
+            {kindOf(c.id) && <span className={`chip real-kind kind-${kindOf(c.id).real}`} data-testid={`case-kind-${c.id}`}>{kindTitle(kindOf(c.id))}</span>}
           </h3>
+          {kindOf(c.id) && <p className="hint case-kind-note" data-testid={`case-kind-note-${c.id}`}>{kindNote(kindOf(c.id), source)}</p>}
           {compact ? (
             <>
               <p className="case-summary">{c.summary}</p>
@@ -101,7 +108,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
   return (
     <section className="card" data-testid="scenario-picker">
       <h2>The tour: the cases</h2>
-      <p className="hint">Pick a case from the list, then a scenario in it, then press Simulate. Each case is simulated in this page; only case 3 has a result measured on a real tenant.</p>
+      <p className="hint">Pick a case from the list, then a scenario in it, then press Simulate. Every case runs on a mock door; each is labelled Real, Real (owner completes) or Simulated for what its real counterpart is, and only case 3 has a result measured on a real tenant.</p>
       {body}
     </section>
   );

@@ -29,7 +29,8 @@ export default function Evidence({ evidence }) {
       <p>{evidence.wire}</p>
       <h3>Not measured</h3>
       <ul data-testid="not-measured">{evidence.notMeasured.map((t) => <li key={t}>{t}</li>)}</ul>
-      <h3>Real is not in this lab: where to run it</h3>
+      <h3>Real: from the page, or from the command line</h3>
+      <p className="hint">The owner-run command-line probe for the act.sub case lives in the sibling lab cedar-act-sub-LAB:</p>
       <p className="real-cmd">
         <code data-testid="real-command">{evidence.command}</code> <CopyButton text={evidence.command} />
       </p>

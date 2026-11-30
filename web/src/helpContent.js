@@ -11,7 +11,7 @@ export const HELP_SECTIONS = [
     heading: "What was measured, and what was not",
     body: [
       "Only the act.sub case has a measured result: the Measured card is static evidence from one real tenant on 2026-11-16, with one real agent, two Active policies and one refusal (JSON-RPC -32600). It is kept apart from the mock runs.",
-      "The hold and scope cases are simulated here; their shapes are console text recorded in the full demo app's notes, not re-run in this lab, and their real counterparts run in that app. Everything else is labelled measured, console text or UNVERIFIED on the page. No second agent was called, so nothing here is about a second agent."
+      "In Mock the hold and scope cases are simulated here, like every other case; their shapes are console text recorded in the full demo app's notes, not re-run in this lab. Real mode can run the hold's first step, scope, act.sub and block on a live door and shows a result as one observation. Everything else is labelled measured, console text or UNVERIFIED on the page. No second agent was called, so nothing here is about a second agent."
     ]
   },
   {
@@ -27,6 +27,9 @@ export const HELP_SECTIONS = [
   },
   {
     heading: "Mock and Real",
-    body: "The lab runs in Mock. Real is owner-gated: with a valid local .env the server lets the page run the same read-only probe npm run real runs (the act.sub case: one token, tools/list, CountTool, ListIndexTool — never a policy change), with a REAL label on the results; the hold and scope cases stay simulated, and their live counterparts are the Privilege AI Policies and PingFederate Token Demo pages of the full demo app. Without a .env the toggle is disabled with the reason shown beside it."
+    body: [
+      "The lab starts in Mock. Real is owner-gated and per workspace: with a valid local .env the Mode toggle lets this page call a live PingFederate and door, read-only, for four cases. act.sub, scope and block are Real: the page sends the calls and shows what the door answered next to what the case expects. The hold is Real (owner completes): one call mints the hold (HTTP 403 pending_approval with an instruction id), the owner approves it on their phone or in the console, and the page only retries with the approval id; the page never approves.",
+      "The step-up, claims, user, group and layered cases stay Simulated, also in Real mode, each with the reason and the owner action that would unlock it. A result says matches or does not match what the case expects (or fail-open, held, token error), never a pass banner, and it is one observation from one run. The real bearer token is never shown, only its length. Without a .env the toggle is disabled with the reason shown beside it, and nothing leaves the machine."
+    ]
   }
 ];
