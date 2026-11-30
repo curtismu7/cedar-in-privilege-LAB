@@ -88,6 +88,19 @@ describe("diagram loaded by name (R17)", () => {
   });
 });
 
+describe("W1: the vendored diagram's lede is wrapped, never edited", () => {
+  it("the lede on the page carries the one honest statement and not the vendored 'only the act.sub case' sentence; the vendored file stays byte for byte", () => {
+    fetchOk();
+    const vendored = getDiagram("cedar-in-privilege-flow").lede;
+    expect(vendored).toMatch(/only the act\.sub case has a result measured on a real tenant/);
+    render(<FlowSim activeScenario={null} speed={1000} resetKey={0} />);
+    const text = screen.getByTestId("flow-sim").querySelector("p.hint").textContent;
+    expect(text).not.toMatch(/only the act\.sub/i);
+    expect(text).toMatch(/^Simulated: a mock agent calls a tool on a mock Privilege door\./);
+    expect(text).toMatch(/Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\); a real hold's HTTP 403 pending_approval reply on another door \(2026-11-25 to 27, approve-and-retry seen once\)\. Everything else is simulated or console text\./);
+  });
+});
+
 describe("boxes, Simulate, Reset and speed (R5, BD-5)", () => {
   it("a box follows the cursor while it is dragged, Simulate keeps where the user put it, and Reset puts it back", async () => {
     fetchOk();

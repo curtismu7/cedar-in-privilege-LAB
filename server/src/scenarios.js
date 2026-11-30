@@ -43,12 +43,12 @@ export const CASES = [
     id: "hold", n: 1, title: "Hold for a human", action: ACTION_UNATTENDED, basis: "simulated",
     summary: "A forbid on mcp:InvokeUnattended with an unless approval_count >= 1 holds the call until a person approves it. The agent retries and the call goes through.",
     source: "console text: the shape is the live HITL policy copy recorded in the full demo app's notes (read from a console on 2026-10-22, not re-run here). SIMULATED in this lab.",
-    real: "Real mode (owner-gated: a hold door and an agent key in .env) runs its first step on a live door: one call that mints a hold, answered HTTP 403 pending_approval with an instruction id, an expiry and the retry header. A held call answered that way on real doors in the owner's runs of 2026-11-25 to 2026-11-27. The owner approves on their phone or in the console, never this page; the page only retries with the approval id. Mock runs stay simulated. The longer walk-through is the Privilege AI Policies page of the full demo app."
+    real: "Real mode (owner-gated: a hold door and an agent key in .env) runs its first step on a live door: one call that mints a hold, answered HTTP 403 pending_approval with an instruction id, an expiry and the retry header. A held call answered that way on a real door (another door than this lab's) in the owner's runs of 2026-11-25 to 2026-11-27, and approve-and-retry worked once. The owner approves on their phone or in the console, never this page; the page only retries with the approval id. Mock runs stay simulated. The longer walk-through is the Privilege AI Policies page of the full demo app."
   },
   {
     id: "scope", n: 2, title: "Token-scope gate", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid unless context.token.scopes.contains(\"<scope>\") refuses a token without the scope and lets one with it through.",
-    source: "console text: the shape is the live scope policy copy and the console template \"Restrict a tool to tokens carrying a scope\", recorded in the full demo app's notes (not re-run here). For a PingFederate token, its scope does reach context.token.scopes: measured 2026-10-27 on a real door of the previous tenant (one run), not re-run here or on the current tenant. SIMULATED in this lab.",
+    source: "console text: the shape is the live scope policy copy and the console template \"Restrict a tool to tokens carrying a scope\", recorded in the full demo app's notes (not re-run here). For a PingFederate token, its scope does reach context.token.scopes: measured 2026-10-27 on a real door of the previous tenant (one run), not re-run here or on the current tenant (source: the full demo app's notes, part I of the PingFederate token guide). SIMULATED in this lab.",
     real: "Real mode (owner-gated: PF_SCOPE_ALT in .env, and an Active scope policy on the door) runs it on a live door: a token without the scope and a token with it, against one read-only tool, each token request carrying resource=. Mock runs stay simulated. The longer walk-through is the PingFederate Token Demo page of the full demo app."
   },
   {
@@ -297,12 +297,12 @@ export const SCENARIOS = scenariosForPack(DEFAULT_PACK);
 export const CASE_IDS = CASES.map((c) => c.id);
 
 export const MOCK_NOTE =
-  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Only the act.sub case has a result measured on a real tenant; every other case is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step: the step-up factor itself is measured (2026-11-18 enrolment + sign-in chain), the composition with a real Privilege hold is not.";
+  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Every mock run is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step: the step-up factor itself is measured (2026-11-18 enrolment + sign-in chain), the composition with a real Privilege hold is not.";
 
 // Static evidence for the act.sub case. It is NOT produced by a mock run and is shown apart from them, labelled with its date.
 export const EVIDENCE = {
   label: "Measured on a real tenant 2026-11-16",
-  setup: "A real Privilege tenant, a real PingFederate token (act as an OBJECT {\"sub\": \"<agent>\"}), two ACTIVE policies on one door. The ids on this page are examples. The same three rows were then reproduced by cedar-act-sub-LAB's own probe (npm run real in that lab) in one run per state, on the same day. Only the act.sub case (case 3) has a measured result; the hold and scope cases are simulated.",
+  setup: "A real Privilege tenant, a real PingFederate token (act as an OBJECT {\"sub\": \"<agent>\"}), two ACTIVE policies on one door. The ids on this page are examples. The same three rows were then reproduced by cedar-act-sub-LAB's own probe (npm run real in that lab) in one run per state, on the same day. This card is the act.sub case's record (case 3). The scope case was seen once on the previous tenant (2026-10-27, one run, not re-run on the current tenant) and a real hold answered HTTP 403 pending_approval on another door (2026-11-25 to 27, approve-and-retry once); neither is shown on this card, and the mock runs of the hold and scope cases are simulated.",
   cedar: [
     "@reason(\"<Tool> requires act.sub to be <agent>\")",
     "forbid (principal, action == Action::\"mcp:Invoke\", resource == Tool::\"<Tool>\")",
@@ -325,7 +325,7 @@ export const EVIDENCE = {
     "The no-token wording on the real door.",
     "A Candidate policy not being enforced: console documentation, not re-run.",
     "Whether the real door matches act.sub exactly, by substring or by set membership: only a policy naming a different value was refused, so 'agent-client' against 'agent-client-example' was never tried.",
-    "The hold-for-a-human and token-scope cases of this lab: they are simulated here, and nothing on this card is about them."
+    "The hold-for-a-human and token-scope cases of this lab: they are simulated here, and nothing on this card is about them (their one-off real observations, scope on 2026-10-27 and a real hold on 2026-11-25 to 27, are not re-run or shown here)."
   ],
   alsoTrue: [
     "UNVERIFIED, not tested here: the act.sub template's rule is a .contains() test on the claim, not a pattern. The mock compares exactly (an equal string or a list member).",

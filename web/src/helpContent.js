@@ -10,7 +10,7 @@ export const HELP_SECTIONS = [
   {
     heading: "What was measured, and what was not",
     body: [
-      "Only the act.sub case has a measured result: the Measured card is static evidence from one real tenant on 2026-11-16, with one real agent, two Active policies and one refusal (JSON-RPC -32600). It is kept apart from the mock runs.",
+      "Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. The Measured card is the act.sub record: static evidence from one real tenant, with one real agent, two Active policies and one refusal (JSON-RPC -32600). It is kept apart from the mock runs.",
       "In Mock the hold and scope cases are simulated here, like every other case; their shapes are console text recorded in the full demo app's notes, not re-run in this lab. Real mode can run the hold's first step, scope, act.sub and block on a live door and shows a result as one observation. Everything else is labelled measured, console text or UNVERIFIED on the page. No second agent was called, so nothing here is about a second agent."
     ]
   },

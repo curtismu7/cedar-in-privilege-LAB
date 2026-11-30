@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import ReactFlow, { Background, Controls, MarkerType, Position, useNodesState } from "reactflow";
 import "reactflow/dist/style.css";
 import { postJson, failureText } from "./api.js";
-import { getDiagram, edgeIndex } from "./diagram-data.js";
+import { getDiagram, edgeIndex, ledeOf } from "./diagram-data.js";
 import LabTrace from "./LabTrace.jsx";
 import RunResult from "./RunResult.jsx";
 
@@ -222,7 +222,7 @@ export default function FlowSim({ activeScenario, speed, resetKey, headless, dia
   const frame = (children) => (headless ? <div data-testid="flow-sim">{children}</div> : (
     <section className="card" data-testid="flow-sim" id="flow">
       <h2>{studio.title}</h2>
-      <p className="hint">{studio.lede}</p>
+      <p className="hint">{ledeOf(studio)}</p>
       {children}
     </section>
   ));

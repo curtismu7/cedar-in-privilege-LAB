@@ -77,7 +77,7 @@ function HoldBox({ result, onRetry, busy }) {
     <div className="real-hold" data-testid="real-hold">
       <h3>Held for a human</h3>
       <dl className="real-frame-body">
-        <dt>Reply</dt><dd data-testid="hold-http">HTTP {hold.http} pending_approval</dd>
+        <dt>Reply</dt><dd data-testid="hold-http">{hold.http != null ? `HTTP ${hold.http} ` : ""}pending_approval</dd>
         <dt>Instruction id</dt><dd><code data-testid="hold-id">{hold.instructionId}</code></dd>
         <dt>Expires</dt><dd data-testid="hold-expires">{hold.expiresAt ? when(hold.expiresAt) : "not stated"}</dd>
         <dt>Retry header</dt><dd data-testid="hold-header">{hold.retryHeader ? <code>{hold.retryHeader}</code> : "the door's reply named none"}</dd>

@@ -12,24 +12,24 @@
   - "---" on its own line separates one section from the next.
   - No slide is held longer than 10 seconds (owner, 2026-11-22): keep each slide to about 40 words.
   - This repo is public: no host names, tenant ids, client ids or user names here.
-  - This film shows Mock: every run is simulated. Each bubble says so; the measured card is the only measured content. (Real mode exists, owner-gated, and is not in this film.)
+  - This film shows Mock: every run is simulated. Each bubble says so; the measured card (act.sub) is the only measured content shown. (Real mode exists, owner-gated, and is not in this film.)
   - Live values go in {braces}, filled from the page by the Story wiring (storyWiring.js).
 -->
 
 # Opening Slide
 
 ## Header
-Cedar in PingOne Privilege: nine cases, one measured
+Cedar in PingOne Privilege: nine cases, mostly simulated
 
 ## Title
-Cedar in PingOne Privilege: nine cases, one measured
+Cedar in PingOne Privilege: nine cases, mostly simulated
 
 ## Lead
 Cedar is the rule engine inside the Privilege gateway: it can refuse a call, hold it for a human, or let it through.
 
 ## Column A: This walk
 - Nine cases, simulated
-- One measured on a real tenant
+- act.sub measured; scope, hold seen once
 - Every claim labelled
 
 ## Column B: What to watch
@@ -48,7 +48,7 @@ Every run on this page is simulated; the mock door evaluates five rule shapes an
 What is simulated here
 
 ## Text
-The runs use a mock token and a mock door. The door evaluates five rule shapes; it is not a Cedar engine and it decides nothing real. Only the act.sub case has a result measured on a real tenant.
+The runs use a mock token and a mock door. The door evaluates five rule shapes; it is not a Cedar engine and it decides nothing real. Measured on a real tenant: act.sub (2026-11-16, one agent, one run). Scope was seen once on the previous tenant (2026-10-27, not re-run on the current tenant) and a real hold answered HTTP 403 pending_approval on another door (2026-11-25 to 27). Everything else is simulated or console text.
 
 ---
 
@@ -88,7 +88,7 @@ A person approves, the retry goes through. The approval was the only change: sam
 Case 2: token-scope gate
 
 ## Text
-The policy wants a scope the token must carry. Whether a PingFederate token's scope reaches the policy was not tested (UNVERIFIED). Simulated; the shape is console text.
+The policy wants a scope the token must carry. A PingFederate token's scope reaching the policy was seen once on the previous tenant (2026-10-27, one run, not re-run on the current tenant). This run is simulated; the shape is console text.
 
 ---
 

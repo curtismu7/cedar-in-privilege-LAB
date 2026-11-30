@@ -164,6 +164,22 @@ describe("the case labels", () => {
     expect(screen.getByTestId("case-kind-note-hold").textContent).toMatch(/you approve it on your phone or in the console, never on this page/);
   });
 
+  it("W2: a case with a real counterpart relabels its old 'simulated here' chip 'mock run: simulated' (no contradiction beside Real); simulated-kind cases and the measured chip keep their text", async () => {
+    fakeServer();
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("case-kind-claims")).toBeTruthy());
+    expect(screen.getByTestId("case-kind-scope").textContent).toBe("Real");
+    expect(screen.getByTestId("case-basis-scope").textContent).toBe("mock run: simulated");
+    expect(screen.getByTestId("case-kind-hold").textContent).toBe("Real (owner completes)");
+    expect(screen.getByTestId("case-basis-hold").textContent).toBe("mock run: simulated");
+    expect(screen.getByTestId("case-basis-claims").textContent).toBe("simulated here");
+    expect(screen.getByTestId("case-basis-stepup").textContent).toBe("simulated; step-up factor measured 2026-11-18");
+    expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
+    fireEvent.change(await screen.findByTestId("mode-select"), { target: { value: "real" } });
+    await waitFor(() => expect(screen.getByTestId("real-run")).toBeTruthy());
+    expect(screen.getByTestId("case-basis-scope").textContent).toBe("mock run: simulated");
+  });
+
   it("with Real unavailable a real case says it cannot run now and names the missing .env", async () => {
     fakeServer({ available: false });
     render(<App />);

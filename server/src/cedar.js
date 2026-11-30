@@ -7,7 +7,7 @@
 //   scope   action mcp:Invoke, unless context has token && context.token.scopes.contains("<scope>"). The live scope policy copy and the console
 //           template "Restrict a tool to tokens carrying a scope", as recorded in the full demo app's notes (console text); not re-run here.
 //           Simulated.
-//   actsub  action mcp:Invoke, unless the token's claims have act.sub and it contains("<agent>"). The only shape with a MEASURED real result
+//   actsub  action mcp:Invoke, unless the token's claims have act.sub and it contains("<agent>"). The shape with a MEASURED real result on the Measured card (act.sub; scope and hold have one-off dated observations, see README)
 //           (2026-11-16, one real agent, see EVIDENCE in scenarios.js); the lines around the contains(...) test are UNVERIFIED.
 //   claim   action mcp:Invoke, unless the token's claims have "<claim>" and it contains("<value>"). The generic form of actsub: the same
 //           console template ("Restrict a tool to tokens carrying a claim"), with any claim name (a custom claim, the user in `sub`, a list

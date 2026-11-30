@@ -8,7 +8,7 @@ import GatewayTrace from "./gateway-trace/GatewayTrace";
 export const TRACE_TITLE = "What the mock door did (simulated)";
 export const TRACE_BASIS =
   "Simulated: this lab's in-process mock door computed every request, reply and decision below. It is not Privilege and not a Cedar engine. " +
-  "Real mode (owner-gated, with a local .env) can run four of the cases from the page on a live door (act.sub, scope, block and the first step of the hold); this panel is the mock either way, and the measured card further down is the record from the real tenant, and it covers the act.sub case only.";
+  "Real mode (owner-gated, with a local .env) can run four of the cases from the page on a live door (act.sub, scope, block and the first step of the hold); this panel is the mock either way, and the measured card further down is the act.sub record from a real tenant (2026-11-16); the scope (previous tenant, 2026-10-27) and hold (another door, 2026-11-25 to 27) observations are noted on their cases.";
 
 export const REAL_TRACE_TITLE = "What the real door answered";
 export const REAL_TRACE_BASIS =

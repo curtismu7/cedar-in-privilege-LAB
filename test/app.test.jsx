@@ -79,15 +79,16 @@ const pick = async (name) => {
 const ran = () => waitFor(() => expect(screen.getByTestId("run-calls")).toBeTruthy(), { timeout: 8000 });
 
 describe("the page", () => {
-  it("renders the simulation banner first, saying what is simulated, that the door is not a Cedar engine and that only act.sub was measured", async () => {
+  it("renders the simulation banner first, saying what is simulated, that the door is not a Cedar engine, and what was measured, in one honest statement", async () => {
     mockFetch();
     render(<App />);
     const banner = await screen.findByTestId("sim-banner");
     expect(banner.textContent).toMatch(/simulated/i);
     expect(banner.textContent).toMatch(/not a Cedar engine/);
     expect(banner.textContent).toMatch(/FIVE Cedar rule shapes/);
-    expect(banner.textContent).toMatch(/Only the act\.sub case has a result measured on a real tenant/);
-    expect(banner.textContent).toMatch(/every other mock run is simulated/);
+    expect(banner.textContent).toMatch(/Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\); a real hold's HTTP 403 pending_approval reply on another door \(2026-11-25 to 27/);
+    expect(banner.textContent).not.toMatch(/Only the act\.sub/i);
+    expect(banner.textContent).toMatch(/Everything else is simulated or console text\. Every mock run is simulated\./);
     expect(banner.textContent).toMatch(/Nothing leaves this machine in Mock/);
     expect(banner.compareDocumentPosition(screen.getByTestId("intro")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -148,8 +149,9 @@ describe("the page", () => {
     expect(names("hold")).toEqual(["Hold: no approval yet", "Hold, approve, retry"]);
     expect(names("scope")).toEqual(["Token without the scope", "Token with the scope"]);
     expect(names("actsub")).toEqual(["No policy: baseline", "Two policies, same token", "Candidate state"]);
-    expect(screen.getByTestId("case-basis-hold").textContent).toBe("simulated here");
-    expect(screen.getByTestId("case-basis-scope").textContent).toBe("simulated here");
+    // /api/info names hold and scope as having a real counterpart, so their basis chip says the MOCK run is the simulated part (W2)
+    expect(screen.getByTestId("case-basis-hold").textContent).toBe("mock run: simulated");
+    expect(screen.getByTestId("case-basis-scope").textContent).toBe("mock run: simulated");
     expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/console text/);
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/SIMULATED/);
@@ -232,7 +234,7 @@ describe("the page", () => {
     const panel = screen.getByTestId("gateway-trace");
     expect(panel).toHaveTextContent(/Agent calls the door: tools\/call CountTool \(mcp:Invoke\)/);
     expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/Simulated/);
-    expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/covers the act\.sub case only/);
+    expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/the measured card further down is the act\.sub record from a real tenant \(2026-11-16\)/);
     expect(screen.getByTestId("policy-provenance").textContent).toMatch(/Hold: the shape of the live HITL policy copy/);
     expect(screen.getByTestId("policy-provenance").textContent).toMatch(/UNVERIFIED against the tenant/);
     await pick("Candidate state");

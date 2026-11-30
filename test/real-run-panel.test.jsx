@@ -163,6 +163,21 @@ describe("RealResult: every verdict in plain words", () => {
   });
 });
 
+describe("RealResult: the hold shapes", () => {
+  it("S7: the inferred hold (HTTP 200 with pending_approval in the text) prints its real status, and a missing status prints no stray HTTP", () => {
+    const { rerender } = render(<RealResult result={holdResult({ hold: { instructionId: "ins_000002", expiresAt: null, retryHeader: null, policyIds: [], reason: null, http: 200, canRetry: false } })} />);
+    expect(screen.getByTestId("hold-http").textContent).toBe("HTTP 200 pending_approval");
+    rerender(<RealResult result={holdResult({ hold: { instructionId: "ins_000002", expiresAt: null, retryHeader: null, policyIds: [], reason: null, canRetry: false } })} />);
+    expect(screen.getByTestId("hold-http").textContent).toBe("pending_approval");
+  });
+
+  it("S6: a retry held again shows the pending summary, not 'as this case expects'", () => {
+    render(<RealResult result={holdResult({ phase: "retry", retryOf: "ins_000001", matches: false, summary: "Still waiting for the owner's approval: the call has not executed yet." })} />);
+    expect(screen.getByTestId("real-summary").textContent).toBe("Still waiting for the owner's approval: the call has not executed yet.");
+    expect(screen.getByTestId("real-summary").textContent).not.toMatch(/as this case expects/);
+  });
+});
+
 describe("RealResult: the hold", () => {
   it("shows the 403, instruction id, expiry and retry header, tells the owner to approve on the phone or console, and says the page never approves", () => {
     render(<RealResult result={holdResult()} />);

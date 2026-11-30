@@ -224,7 +224,7 @@ export default function App() {
           <div className="tab-pane" id="pane-agent" data-testid={`pane-agent`} role="tabpanel" aria-labelledby="tab-agent" hidden={section !== "agent"}>
             <section className="card intro intro-compact" data-testid="intro">
               <h1>How Cedar AI policies work in PingOne Privilege.</h1>{" "}
-              <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Runs are simulated in a mock door unless Mode is Real, which runs four of the cases on a live door; only the act.sub case is measured on a real tenant. Each case says which kind it is. More on the Tour tab.</p>
+              <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Runs are simulated in a mock door unless Mode is Real, which runs four of the cases on a live door. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Each case says which kind it is. More on the Tour tab.</p>
             </section>
             {presenter && (
               <aside className="presenter-say" data-testid="presenter-say" aria-label="Talk track">
@@ -242,7 +242,7 @@ export default function App() {
               <>
                 <section className="card intro" data-testid="intro-full">
                   <h1><span className="step-num" data-n="1" aria-hidden="true" />How Cedar AI policies work in PingOne Privilege</h1>
-                  <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer">policy language reference</a>), and the language Privilege uses for its AI policies. A guided tour of nine cases: a call held for a human, a token-scope gate, an agent act.sub gate, the approver's step-up, the claims we protect, the user, a group, a blocked tool and layered policies. Each case runs here in a mock door, labelled Real, Real (owner completes) or Simulated for what its real counterpart is; only the act.sub case has a result measured on a real tenant. The other tabs: how to set Cedar up in the console, and what Cedar is and is not.</p>
+                  <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer">policy language reference</a>), and the language Privilege uses for its AI policies. A guided tour of nine cases: a call held for a human, a token-scope gate, an agent act.sub gate, the approver's step-up, the claims we protect, the user, a group, a blocked tool and layered policies. Each case runs here in a mock door, labelled Real, Real (owner completes) or Simulated for what its real counterpart is. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. The other tabs: how to set Cedar up in the console, and what Cedar is and is not.</p>
                   {data && <p className="hint">{data.mockNote}</p>}
                 </section>
                 <section className="card tour-section" data-testid="tour-flow">
@@ -275,7 +275,7 @@ export default function App() {
         </StoryBoundary>
       ) : null}
       <footer className="app-footer">
-        Demo tier · {source === "real" ? "mock runs are simulated; a Real run is labelled Real" : "runs are simulated"} · mock tokens labelled · the measured card (act.sub only) is static evidence from 2026-11-16
+        Demo tier · {source === "real" ? "mock runs are simulated; a Real run is labelled Real" : "runs are simulated"} · mock tokens labelled · the measured card (act.sub only) is static evidence from 2026-11-16; the scope (previous tenant, 2026-10-27) and hold (another door, 2026-11-25 to 27) observations are noted on their cases
       </footer>
     </div>
   );

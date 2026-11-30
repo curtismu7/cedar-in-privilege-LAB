@@ -25,7 +25,7 @@
   {
    "id": "cedar-ai-policy",
    "term": "Cedar AI policy",
-   "definition": "Cedar is the policy language Privilege uses for its AI policies. A policy forbids an action on a tool, for example refuse the call or hold it for a human. It is a rule engine inside the gateway that decides each call, and not authentication (console text). It is believed to narrow only and never to grant access (UNVERIFIED, not tested here). The three cases in this lab are simulated; only the act.sub case has a result measured on a real tenant (2026-11-16, one real agent).",
+   "definition": "Cedar is the policy language Privilege uses for its AI policies. A policy forbids an action on a tool, for example refuse the call or hold it for a human. It is a rule engine inside the gateway that decides each call, and not authentication (console text). It is believed to narrow only and never to grant access (UNVERIFIED, not tested here). Every mock run in this lab is simulated. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.",
    "aliases": [
     "AI policy",
     "Cedar"
@@ -43,7 +43,7 @@
   {
    "id": "token-scope",
    "term": "Token-scope gate",
-   "definition": "A forbid unless context.token.scopes.contains(\"<scope>\") refuses a token that lacks the scope and allows one that has it. Console text, simulated here. For a PingFederate token, whether its scope reaches the policy was not tested (UNVERIFIED).",
+   "definition": "A forbid unless context.token.scopes.contains(\"<scope>\") refuses a token that lacks the scope and allows one that has it. Console text, simulated here. A PingFederate token's scope reaching the policy was seen once on the previous tenant (2026-10-27, one run, not re-run on the current tenant; source: the full demo app's notes).",
    "aliases": [
     "scope policy"
    ]

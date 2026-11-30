@@ -19,6 +19,9 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
   // The page tells the Real run panel which case is shown. `realCases` is /api/info's per-case list: the label of each case (Real, Real (owner
   // completes), Simulated) and, for a simulated one, why. Without it (info not loaded yet) no label is drawn rather than a guessed one.
   const kindOf = (id) => (realCases || []).find((k) => k.id === id) || null;
+  // A case with a real counterpart carries its kind chip (Real / Real (owner completes)); its basis chip then says the MOCK run is the simulated part,
+  // so the two chips do not read as a contradiction. Simulated-kind cases, and a page with no kind information, keep "simulated here".
+  const hasRealCounterpart = (id) => { const k = kindOf(id); return Boolean(k && (k.real === "real" || k.real === "owner-completes")); };
   useEffect(() => { if (onShown && shown) onShown(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onCase = (e) => { if (e.detail) setPicked(String(e.detail)); };
@@ -64,7 +67,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
           <h3>
             {c.n}. {c.title}{" "}
             <span className={`chip ${c.basis === "simulated" ? "basis-unmeasured" : c.basis === "measured once" ? "basis-measured" : "basis-partial"}`} data-testid={`case-basis-${c.id}`}>
-              {c.basis === "simulated" ? "simulated here" : c.basis === "measured once" ? "measured once, 2026-11-16" : "simulated; step-up factor measured 2026-11-18"}
+              {c.basis === "simulated" ? (hasRealCounterpart(c.id) ? "mock run: simulated" : "simulated here") : c.basis === "measured once" ? "measured once, 2026-11-16" : "simulated; step-up factor measured 2026-11-18"}
             </span>{" "}
             {kindOf(c.id) && <span className={`chip real-kind kind-${kindOf(c.id).real}`} data-testid={`case-kind-${c.id}`}>{kindTitle(kindOf(c.id))}</span>}
           </h3>
@@ -108,7 +111,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
   return (
     <section className="card" data-testid="scenario-picker">
       <h2>The tour: the cases</h2>
-      <p className="hint">Pick a case from the list, then a scenario in it, then press Simulate. Every case runs on a mock door; each is labelled Real, Real (owner completes) or Simulated for what its real counterpart is, and only case 3 has a result measured on a real tenant.</p>
+      <p className="hint">Pick a case from the list, then a scenario in it, then press Simulate. Every case runs on a mock door; each is labelled Real, Real (owner completes) or Simulated for what its real counterpart is. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.</p>
       {body}
     </section>
   );

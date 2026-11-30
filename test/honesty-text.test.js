@@ -1,5 +1,6 @@
 // Rule 2 (simulation honesty): the words the sibling lab's review refused must not come back in any text this lab ships, and every claim is
-// labelled measured / console text / UNVERIFIED / simulated. Only the act.sub case has a measured result, from one real agent.
+// labelled measured / console text / UNVERIFIED / simulated. What was measured is ONE honest statement (SHORT_HONEST below), the same everywhere:
+// act.sub on a real tenant (2026-11-16, one agent, one run), scope once on the previous tenant (2026-10-27, not re-run), a real hold's 403 (2026-11-25 to 27).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -29,7 +30,7 @@ const BANNED = [
   [/\bWhat Privilege did\b|Real mode shows the actual gateway/, "the trace panel's default wording, wrong over a mock"],
   [/Press Run\b/, "there is no Run button"],
   [/only narrows|narrows only/i, "'only narrows' stated as fact; the page labels narrowing-only UNVERIFIED (F05)"],
-  [/measured the hold|hold (was|is) measured|scope (was|is) measured|measured (hold|scope)/i, "the hold and scope cases are simulated, never measured"]
+  [/measured the hold|hold (was|is) measured|scope (was|is) measured|measured (hold|scope)/i, "a mock run of the hold or scope case is simulated; their dated one-off observations are stated only in the one honest statement"]
 ];
 
 for (const file of FILES) {
@@ -131,8 +132,8 @@ test("every statement in the guide and the IS / IS NOT panel has a label, and th
   for (const i of items.filter((x) => x.label === "UNVERIFIED")) assert.doesNotMatch(i.text, /\bwas measured\b(?! was not| not)/, i.text);
 });
 
-test("the evidence says only the act.sub case was measured, and lists the hold and scope cases as not measured", () => {
-  assert.match(EVIDENCE.setup, /Only the act\.sub case \(case 3\) has a measured result; the hold and scope cases are simulated/);
+test("the evidence card is the act.sub record, names the scope and hold observations as not on it, and lists the hold and scope cases as not measured here", () => {
+  assert.match(EVIDENCE.setup, /This card is the act\.sub case's record \(case 3\)\. The scope case was seen once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27, approve-and-retry once\); neither is shown on this card, and the mock runs of the hold and scope cases are simulated/);
   assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: they are simulated here/.test(t)));
   assert.ok(EVIDENCE.notMeasured.some((t) => /second real agent/.test(t)));
   assert.match(EVIDENCE.wire, /HTTP status of a real policy refusal was not tested/);
@@ -211,4 +212,39 @@ test("Real mode says plainly which cases stay simulated and that the page never 
   assert.match(shown("web/src/Banner.jsx"), /Real: calling a live door/);
   assert.match(shown("web/src/Banner.jsx"), /step-up, claims, user, group and\s+layered cases have no real counterpart yet and stay simulated/);
   assert.match(shown("web/src/RealRunPanel.jsx"), /This page never approves/);
+});
+
+// W1 (2026-11-29): the page said "only the act.sub case has a measured result" while the scope case card said it was measured on 2026-10-27 on the
+// previous tenant. ONE honest statement now stands on every surface: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the
+// previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25
+// to 27, approve-and-retry seen once); everything else simulated or console text. No "only act.sub" wording may come back anywhere.
+const SHORT_HONEST = "Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.";
+const ONLY_ACTSUB = /only (?:the )?act\.sub|only case 3|only act\.sub|act\.sub only case|only one case has a (?:measured )?result|only the act\.sub case/i;
+
+test("W1: the one honest statement of what was measured stands on every surface", () => {
+  for (const f of ["docs/talk-track.md", "content-pack.json", "web/src/Banner.jsx", "web/src/App.jsx", "web/src/helpContent.js", "web/src/ScenarioPicker.jsx", "server/src/scenarios.js", "web/src/diagram-data.js"]) {
+    assert.ok(shown(f).replace(/\s+/g, " ").includes(SHORT_HONEST), `${f} lacks the one honest statement`);
+  }
+  assert.ok(shown("web/src/Banner.jsx").split(SHORT_HONEST).length - 1 >= 2, "the banner says it in Mock and in Real");
+  assert.match(read("README.md"), /\*\*act\.sub\*\*, on a real tenant on 2026-11-16, one real agent, two Active policies, one refusal, one run\. \*\*Scope\*\*, once on the previous tenant on 2026-10-27 .*not re-run on the current tenant.*\*\*Hold\*\*: a real hold answered HTTP 403 `pending_approval` on another door of our tenant on 2026-11-25 to 27, and approve-and-retry worked once/);
+  assert.match(read("video/captions.md"), /Measured on a real tenant: act\.sub \(2026-11-16, one agent, one run\)\. Scope was seen once on the previous tenant \(2026-10-27, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27\)\. Everything else is simulated or console text\./);
+  assert.match(shown("web/src/App.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
+  assert.match(shown("web/src/LabTrace.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
+  assert.match(read("docs/shelf-entry.json"), /act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27\); a real hold's 403 on another door \(2026-11-25 to 27\)/);
+  assert.match(read("CLAUDE.md"), /scope once on the previous tenant, 2026-10-27, one run, not re-run on the current tenant/);
+});
+
+test("W1: no 'only the act.sub case is measured' wording is left anywhere a viewer or an agent reads", () => {
+  // The vendored studio JSON is excluded: its lede still holds the old sentence, which web/src/diagram-data.js ledeOf() replaces on the page (flowsim.test.jsx).
+  const files = [...FILES.filter((f) => !f.includes("studio-data")), "video/captions.md", "docs/talk-track.md", "web/src/LabTrace.jsx", "web/src/RunResult.jsx", "web/src/Evidence.jsx", "server/src/stories.js"];
+  for (const f of new Set(files)) {
+    const m = shown(f).match(ONLY_ACTSUB);
+    assert.equal(m, null, `${f} still says ${JSON.stringify(m && m[0])}`);
+  }
+});
+
+test("W1: the scope and hold cases do not say the observation is untested (it was seen once), and say the mock run is simulated", () => {
+  const UNTESTED = /scope reaches the policy was not tested|scope reaches the policy was not tested there|whether its scope reaches the policy was not tested/i;
+  for (const f of ["README.md", "docs/talk-track.md", "content-pack.json", "video/captions.md", "server/src/scenarios.js", "server/src/guide.js"]) assert.doesNotMatch(read(f), UNTESTED, f);
+  for (const f of ["README.md", "docs/talk-track.md", "video/captions.md"]) assert.match(read(f), /scope reaching the policy was seen once on the previous tenant|scope reaches the policy was seen once|scope reaching the policy was observed once|scope reaches the policy \(one run/i, f);
 });

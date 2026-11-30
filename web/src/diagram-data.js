@@ -11,6 +11,12 @@ export function getDiagram(id) {
   return DIAGRAMS[id];
 }
 
+// The vendored lede ends "...; only the act.sub case has a result measured on a real tenant." (the studio's own words, never edited here). The page
+// replaces that one sentence with the lab's one honest statement of what was measured; if the studio changes its lede the match simply fails and the
+// studio's words stand.
+export const HONEST_MEASURED = "Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.";
+export const ledeOf = (diagram) => String(diagram.lede).replace(/;\s*only the act\.sub case has a result measured on a real tenant\.\s*$/i, `. ${HONEST_MEASURED}`);
+
 // The edge between two nodes, by their ids, so reordering the data's edges never colours the wrong arrow.
 export function edgeIndex(diagram, source, target) {
   const i = diagram.edges.findIndex((e) => e.source === source && e.target === target);
