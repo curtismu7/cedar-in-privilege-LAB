@@ -183,12 +183,16 @@ export default function RealRunPanel({ caseInfo, resetKey = 0 }) {
         <p data-testid="real-unavailable-reason">Real is not available for this case: {caseInfo.reason}</p>
       ) : (
         <>
-          <p>
-            {caseInfo.real === "owner-completes"
-              ? "Makes ONE call on the live hold door with the agent key kept in the local .env, and shows the reply: HTTP 403 pending_approval with an instruction id, an expiry and the retry header. The owner approves on their phone or in the console; this page only retries with the approval id."
-              : "Sends read-only calls to the live PingFederate and door named in the local .env and shows what each answered, next to what this case expects."}{" "}
-            Nothing is created, changed or deleted on the tenant. The Agent run below is the mock, not this run.
-          </p>
+          {caseInfo.real === "owner-completes" ? (
+            <p data-testid="real-intro">
+              Makes ONE call on the live hold door with the agent key kept in the local .env, and shows the reply: HTTP 403 pending_approval with an instruction id, an expiry and the retry header.{" "}
+              <strong>The click creates a real hold on the live door and sends a PingID push to the approver, once per cooldown.</strong> The owner approves on their phone or in the console; the page never approves, it only retries with the approval id. The Agent run below is the mock, not this run.
+            </p>
+          ) : (
+            <p data-testid="real-intro">
+              Sends read-only calls only to the live PingFederate and door named in the local .env and shows what each answered, next to what this case expects. Nothing is created, changed or deleted on the tenant. The Agent run below is the mock, not this run.
+            </p>
+          )}
           <button type="button" className="primary" data-testid="real-run-btn" onClick={() => call("/api/real/run", { case: id })} disabled={running}>
             {running ? "Calling the live door…" : caseInfo.real === "owner-completes" ? "Mint the hold on the live door" : "Run on the live door"}
           </button>

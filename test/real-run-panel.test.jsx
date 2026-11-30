@@ -75,6 +75,28 @@ describe("RealRunPanel: what each case is", () => {
   });
 });
 
+describe("RealRunPanel: the intro states what the click does on the tenant (L1)", () => {
+  it("a real case says read-only calls, and does not claim a hold is made", () => {
+    stubFetch(() => ok({}));
+    render(<RealRunPanel caseInfo={CASE()} />);
+    const text = screen.getByTestId("real-run").textContent;
+    expect(text).toMatch(/read-only calls only/);
+    expect(text).toMatch(/Nothing is created, changed or deleted on the tenant/);
+    expect(text).not.toMatch(/real hold/);
+  });
+  it("the hold case says plainly the click creates a real hold and sends a PingID push, once per cooldown, and never claims nothing is created", () => {
+    stubFetch(() => ok({}));
+    render(<RealRunPanel caseInfo={CASE({ id: "hold", n: 1, real: "owner-completes" })} />);
+    const text = screen.getByTestId("real-run").textContent.replace(/\s+/g, " ");
+    expect(text).toMatch(/creates a real hold on the live door/);
+    expect(text).toMatch(/sends a PingID push to the approver/);
+    expect(text).toMatch(/once per cooldown/);
+    expect(text).toMatch(/page never approves/i);
+    expect(text).not.toMatch(/Nothing is created, changed or deleted/);
+    expect(text).not.toMatch(/read-only calls only/);
+  });
+});
+
 describe("RealRunPanel: running a case", () => {
   it("posts exactly {case}, then draws the verdict, the expected line, the redacted bearer label, the numbered frames and the real trace", async () => {
     const calls = stubFetch(() => ok(result({ steps: [step({ tool: "tools/list", method: "tools/list", expected: "info", expectedText: "any answer (information only)", verdict: "info", matches: null, tools: ["CountTool", "ListIndexTool"] }), step({ index: 1 }), step({ index: 2, tool: "ListIndexTool", expected: "refused", expectedText: "refused by an AI policy", observed: "refused-by-policy", http: 400, reason: "action denied by policy" })] })));
