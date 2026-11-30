@@ -11,7 +11,7 @@ import { storyResponse } from "./storyRoute.js";
 import { installNetguard } from "./netguard.js";
 import { hostGuard, writeGuard, parseAllowedHosts } from "./guards.js";
 import { realModeState, openScopedHole } from "./realMode.js";
-import { runRealCase, tryAcquireRealLock, realBusy, REAL_LIMITS, CASE_IDS, isApprovalId, headerName } from "./realCases.js";
+import { runRealCase, tryAcquireRealLock, realBusy, REAL_LIMITS, CASE_IDS, isApprovalId, headerName, holdCooldownMs } from "./realCases.js";
 import { redact } from "../../scripts/real-probe-lib.mjs";
 import { createHealth } from "./health.js";
 import { SCENARIOS, scenariosForPack, CASES, EVIDENCE, MOCK_NOTE, policiesFor } from "./scenarios.js";
@@ -36,6 +36,9 @@ const MAX_WORKSPACES = 100; // memory bound: past this the least recently used w
 // Per workspace: the recorded runs, the mode (mock by default) and the last real run. `busy` is set while one of this workspace's real runs is in
 // flight, so a mode switch or Reset in that workspace answers 409 run_in_progress. The mode is never process-global.
 const state = { workspaces: new Map() };
+// When the last hold was MINTED, process-wide (a mint is a real hold and a real PingID push on the owner's phone; a retry is not a mint).
+let lastHoldMintAt = 0;
+export const resetHoldCooldown = () => { lastHoldMintAt = 0; }; // for the tests: the clock is process-wide, so one test's mint would delay the next
 
 const wsGet = (workspace) => state.workspaces.get(workspace) || null;
 const runsOf = (workspace) => wsGet(workspace)?.runs || [];
@@ -43,7 +46,10 @@ function wsTouch(workspace) {
   const ws = wsGet(workspace) || { runs: [], source: "mock", lastReal: null, byCase: {}, busy: null };
   state.workspaces.delete(workspace); // re-insert so the Map's first key is always the least recently used
   state.workspaces.set(workspace, ws);
-  if (state.workspaces.size > MAX_WORKSPACES) state.workspaces.delete(state.workspaces.keys().next().value);
+  if (state.workspaces.size > MAX_WORKSPACES) {
+    // Drop the least recently used IDLE workspace: one with a real run in flight would lose its result (and its busy flag) mid-run.
+    for (const [id, w] of state.workspaces) if (id !== workspace && !w.busy) { state.workspaces.delete(id); break; }
+  }
   return ws;
 }
 function recordRun(workspace, run) {
@@ -306,15 +312,28 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
     if (st.real === "simulated") return res.status(409).json({ error: "case_simulated", message: st.reason });
     if (!st.available) return res.status(409).json({ error: "case_unavailable", message: st.reason });
     if (ws.busy) return res.status(409).json({ error: "real_busy", message: "a real run is already in flight in this workspace: only one real run at a time" });
-    // The retry's header name is the one the door's own hold reply named (remembered per workspace), else the owner's HOLD_RETRY_HEADER.
+    // Everything after the lock is taken is inside the try/finally, so a failure anywhere (opening the hole included) releases the lock and the
+    // workspace's busy flag: a throw here must never leave every real run answering 409 real_busy.
     const release = tryAcquireRealLock();
     if (!release) return res.status(409).json({ error: "real_busy", message: "a real run is already in flight (the netguard hole is process-wide, so only one real run at a time)" });
-    const retryHeader = approvalId ? (ws.retryHeader || headerName(String(rs.env.HOLD_RETRY_HEADER ?? "").trim())) : null;
-    if (approvalId && !retryHeader) { release(); return res.status(409).json({ error: "no_retry_header", message: "no approval header is known for this door: run the hold case first (its reply names the header), or set HOLD_RETRY_HEADER in .env" }); }
     const mine = { caseId };
-    ws.busy = mine;
-    const restoreHole = openScopedHole(installNetguard(), rs, caseId);
+    let restoreHole = null;
     try {
+      // The retry's header name is the one the door's own hold reply named (remembered per workspace), else the owner's HOLD_RETRY_HEADER.
+      const retryHeader = approvalId ? (ws.retryHeader || headerName(String(rs.env.HOLD_RETRY_HEADER ?? "").trim())) : null;
+      if (approvalId && !retryHeader) return res.status(409).json({ error: "no_retry_header", message: "no approval header is known for this door: run the hold case first (its reply names the header), or set HOLD_RETRY_HEADER in .env" });
+      if (caseId === "hold" && !approvalId) {
+        const cooldown = holdCooldownMs(rs.env);
+        const wait = lastHoldMintAt + cooldown - Date.now();
+        if (cooldown > 0 && wait > 0) {
+          const seconds = Math.ceil(wait / 1000);
+          res.set("Retry-After", String(seconds));
+          return res.status(429).json({ error: "hold_cooldown", retryAfterSeconds: seconds, message: `a hold was minted ${Math.round((cooldown - wait) / 1000)} s ago: each hold is a real PingID push on the owner's phone and the tenant rate-limits them, so wait ${seconds} s before minting another (a retry with an approval id is not limited)` });
+        }
+        lastHoldMintAt = Date.now();
+      }
+      ws.busy = mine;
+      restoreHole = openScopedHole(installNetguard(), rs, caseId);
       const result = await runRealCase({ caseId, env: rs.env, approvalId, retryHeader, limits: realLimits });
       if (ws.busy === mine) {
         ws.lastReal = result; ws.byCase[caseId] = result;
@@ -325,7 +344,7 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
       res.status(502).json({ error: "real_run_failed", message: redact(String(e && e.message || e), [rs.env.PF_CLIENT_SECRET, rs.env.HOLD_AGENT_KEY]) });
     } finally {
       if (ws.busy === mine) ws.busy = null;
-      restoreHole();
+      if (restoreHole) restoreHole();
       release();
     }
   }

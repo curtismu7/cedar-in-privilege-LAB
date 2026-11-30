@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildServer } from "../server/src/index.js";
+import { buildServer, resetHoldCooldown } from "../server/src/index.js";
 import { installNetguard } from "../server/src/netguard.js";
 import { assertTrace } from "../server/src/gatewayTrace.js";
 import { readFileSync } from "node:fs";
@@ -22,7 +22,7 @@ const envFile = (text) => { const p = join(dir, `env-${n += 1}`); writeFileSync(
 // A lab server over a stub. `env` overrides the stub's env text (a key set to undefined is dropped); `limits` shortens the timeouts.
 async function lab({ env = {}, config = {}, limits, noEnv = false } = {}) {
   const stub = await startRealStub(config);
-  const envPath = noEnv ? join(dir, "absent.env") : envFile(stub.envText(env));
+  const envPath = noEnv ? join(dir, "absent.env") : envFile(stub.envText(typeof env === "function" ? env(stub) : env));
   const srv = buildServer({ realEnvPath: envPath, realLimits: limits }).listen(0, "127.0.0.1");
   await new Promise((r) => srv.on("listening", r));
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -110,7 +110,7 @@ test("a case is available only when its keys exist: /api/info says which key is 
     assert.equal(by.actsub.available, true);
     assert.equal(by.hold.available, false);
     assert.equal(by.scope.available, false); assert.match(by.scope.reason, /PF_SCOPE_ALT/);
-    assert.equal(by.block.available, false); assert.match(by.block.reason, /BLOCK_TOOL/);
+    assert.equal(by.block.available, true, "BLOCK_TOOL defaults to ClusterHealthTool, its own read-only tool");
   } finally { await pf.close(); }
   const bad = await lab({ env: { BLOCK_TOOL: "DeleteIndexTool", HOLD_TOOL: "DeleteIndexTool" } });
   try {
@@ -170,7 +170,7 @@ test("case 3 act.sub: CountTool served, ListIndexTool refused, matches; the toke
   assert.equal(j.tokens[0].actSub, STUB.agent);
   assert.equal(j.tokens[0].mock, false);
   assert.ok(!("value" in j.tokens[0]) && !("token" in j.tokens[0]) && !("access_token" in j.tokens[0]));
-  assert.deepEqual(j.steps[0].tools, ["CountTool", "ListIndexTool", "SearchIndexTool"]);
+  assert.deepEqual(j.steps[0].tools, ["CountTool", "ListIndexTool", "SearchIndexTool", "ClusterHealthTool"]);
   assertTraces(j);
   assert.match(j.steps[1].trace.request.headers.authorization, /^Bearer <token, \d+ characters, kept on the server>$/);
   assertNoSecrets(l);
@@ -203,15 +203,15 @@ test("case 2 scope: a client that may not request the second scope shows the tok
   assert.equal(l.stub.log.filter((e) => e.who === "pf").length, 2, "no retry loop");
 }));
 
-test("case 8 block: the blocked tool refused, a control tool served", withLab({ config: { policies: [{ tool: "ListIndexTool", kind: "block", state: "Active" }, { tool: "CountTool", kind: "actsub", value: STUB.agent, state: "Active" }] } }, async (l) => {
+test("case 8 block: the blocked tool refused, a control tool served", withLab({ config: { policies: [{ tool: "ClusterHealthTool", kind: "block", state: "Active" }, { tool: "CountTool", kind: "actsub", value: STUB.agent, state: "Active" }] } }, async (l) => {
   await l.api.real();
   const j = (await l.api.run("block")).json;
   assert.equal(j.verdict, "matches");
-  assert.deepEqual(j.steps.map((s) => [s.tool, s.observed]), [["ListIndexTool", "refused-by-policy"], ["CountTool", "allowed"]]);
+  assert.deepEqual(j.steps.map((s) => [s.tool, s.observed]), [["ClusterHealthTool", "refused-by-policy"], ["CountTool", "allowed"]]);
   assertTraces(j);
 }));
 
-test("a stub that answers 200 where a refusal was expected is FAIL-OPEN, with the may-not-be-Active note (a Candidate policy is not enforced)", withLab({ config: { policies: [{ tool: "ListIndexTool", kind: "block", state: "Candidate" }, { tool: "CountTool", kind: "actsub", value: STUB.agent, state: "Active" }] } }, async (l) => {
+test("a stub that answers 200 where a refusal was expected is FAIL-OPEN, with the may-not-be-Active note (a Candidate policy is not enforced)", withLab({ config: { policies: [{ tool: "ClusterHealthTool", kind: "block", state: "Candidate" }, { tool: "CountTool", kind: "actsub", value: STUB.agent, state: "Active" }] } }, async (l) => {
   await l.api.real();
   const j = (await l.api.run("block")).json;
   assert.equal(j.verdict, "fail_open");
@@ -220,7 +220,7 @@ test("a stub that answers 200 where a refusal was expected is FAIL-OPEN, with th
   assert.match(j.steps[0].note, /FAIL-OPEN/);
   assert.match(j.steps[0].note, /may not be Active yet/);
   assert.match(j.summary, /FAIL-OPEN/);
-  const act = (await l.api.run("actsub")).json; // the same Candidate-for-ListIndexTool shape on the act.sub case: refused expected, served got
+  const act = (await l.api.run("actsub")).json; // ListIndexTool has no policy at all here: refused expected on the act.sub case, served got
   assert.equal(act.steps[2].observed, "allowed");
 }));
 
@@ -602,4 +602,210 @@ test(".env.example documents every key Real mode reads, names only for the optio
   const text = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
   for (const k of REAL_ENV_KEYS) assert.match(text, new RegExp(`^#? ?${k}=`, "m"), `${k} is not in .env.example`);
   for (const k of ["PF_SCOPE_ALT", "BLOCK_TOOL", "HOLD_DOOR_URL", "HOLD_AGENT_KEY", "HOLD_RETRY_HEADER"]) assert.match(text, new RegExp(`^# ${k}=$`, "m"), `${k} must be a commented name with no value`);
+});
+
+// ---- Reviewer findings S1 to S10 (2026-11-29): each test was written red first ----------------------------------------------------------------
+import http from "node:http";
+import { runRealCase } from "../server/src/realCases.js";
+
+const NO_LIMITS = { callMs: 5000, totalMs: 15000, bodyBytes: 256 * 1024 };
+async function fixedServer(status) {
+  const srv = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(status); res.end(); }); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  return { origin: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => { srv.closeAllConnections?.(); srv.close(() => r()); }) };
+}
+
+test("S1: a 204 (no body) from the door is read as an empty reply, not as 'could not be reached'", async () => {
+  const door = await fixedServer(204);
+  try {
+    const hold = await runRealCase({ caseId: "hold", env: { HOLD_DOOR_URL: `${door.origin}/hold`, HOLD_AGENT_KEY: STUB.agentKey }, limits: NO_LIMITS });
+    assert.equal(hold.steps[0].http, 204, "the door answered, and the page says so");
+    assert.doesNotMatch(hold.steps[0].reason, /could not be reached|no answer/);
+    assert.equal(hold.steps[0].verdict, "unreadable");
+    assert.deepEqual(hold.steps[0].trace.response.status, 204);
+    const pf = await runRealCase({ caseId: "actsub", env: { PF_ISSUER: door.origin, PF_CLIENT_ID: STUB.clientId, PF_CLIENT_SECRET: STUB.clientSecret, PF_SCOPE: STUB.scopeBase, DOOR_URL: `${door.origin}/mcp` }, limits: NO_LIMITS });
+    assert.match(pf.tokens[0].error, /did not issue a token \(HTTP 204\)/);
+    assert.doesNotMatch(pf.tokens[0].error, /could not be reached/);
+  } finally { await door.close(); }
+});
+
+test("S2: a failure while opening the netguard hole does not leave the lock held: the next real run works", withLab({}, async (l) => {
+  await l.api.real();
+  const guard = installNetguard();
+  const original = guard.addAllowlist;
+  guard.addAllowlist = () => { guard.addAllowlist = original; throw new Error("the hole could not be opened"); };
+  try {
+    const failed = await l.api.run("actsub");
+    assert.ok(failed.status >= 500, `the failed run answers an error (${failed.status})`);
+    assert.equal(realBusy(), false, "the process-wide lock was released");
+    assert.equal((await l.api.get("/api/info")).json.runInProgress, false, "and the workspace is not busy");
+    const next = await l.api.run("actsub");
+    assert.equal(next.status, 200, next.text);
+    assert.equal(next.json.verdict, "matches");
+  } finally { guard.addAllowlist = original; }
+}));
+
+test("S3: a door URL carrying a secret in its query or fragment never reaches the response, the form, the trace or an error", async () => {
+  const q = "?apikey=abc123#frag-xyz789";
+  const l = await lab({ env: (stub) => ({ DOOR_URL: `${stub.doorUrl}${q}`, HOLD_DOOR_URL: `${stub.holdUrl}${q}` }) });
+  try {
+    await l.api.real();
+    const runs = [(await l.api.run("actsub")).json, (await l.api.run("scope")).json, (await l.api.run("block")).json, (await l.api.run("hold")).json];
+    for (const r of runs) {
+      for (const needle of ["abc123", "apikey", "frag-xyz789"]) assert.ok(!JSON.stringify(r).includes(needle), `${r.case}: ${needle} is in the response`);
+    }
+    const form = runs[0].tokens[0].request.form;
+    assert.equal(form.audience, `${l.stub.origin}/mcp`, "the displayed audience is origin + path only");
+    assert.equal(form.resource, `${l.stub.origin}/mcp`);
+    for (const body of l.seen) for (const needle of ["abc123", "frag-xyz789"]) assert.ok(!body.includes(needle), "a response body carries the query");
+    assert.equal(runs[3].verdict, "held", "the hold door still answered (the query was sent, only never shown)");
+  } finally { await l.close(); }
+});
+
+test("S4: the hold case mints at most once per cooldown (default 30 s, HOLD_COOLDOWN_MS): a second mint answers 429 hold_cooldown with the seconds left, a retry is not a mint", async () => {
+  resetHoldCooldown();
+  const l = await lab({ env: { HOLD_COOLDOWN_MS: "60000" } });
+  try {
+    await l.api.real();
+    const first = await l.api.run("hold");
+    assert.equal(first.status, 200);
+    const second = await l.api.run("hold");
+    assert.equal(second.status, 429, second.text);
+    assert.equal(second.json.error, "hold_cooldown");
+    assert.ok(second.json.retryAfterSeconds >= 1 && second.json.retryAfterSeconds <= 60, String(second.json.retryAfterSeconds));
+    assert.match(second.json.message, /\d+ s/);
+    const mints = () => l.stub.log.filter((e) => e.who === "hold" && e.method === "tools/call" && !e.approval).length;
+    assert.equal(mints(), 1, "no second hold was minted, so no second push");
+    const retry = await l.api.retry(first.json.hold.instructionId);
+    assert.equal(retry.status, 200, "a retry is not a mint");
+    assert.equal((await l.api.run("actsub")).status, 200, "other cases are not delayed");
+  } finally { await l.close(); }
+  resetHoldCooldown();
+  const dflt = await lab({ env: { HOLD_COOLDOWN_MS: undefined } });
+  try {
+    await dflt.api.real();
+    assert.equal((await dflt.api.run("hold")).status, 200);
+    const again = await dflt.api.run("hold");
+    assert.equal(again.status, 429);
+    assert.ok(again.json.retryAfterSeconds <= 30, "the default cooldown is 30 s");
+  } finally { await dflt.close(); }
+  resetHoldCooldown();
+  const off = await lab({ env: { HOLD_COOLDOWN_MS: "0" } });
+  try {
+    await off.api.real();
+    assert.equal((await off.api.run("hold")).status, 200);
+    assert.equal((await off.api.run("hold")).status, 200, "0 turns the cooldown off (tests only)");
+  } finally { await off.close(); }
+});
+
+test("S5: a busy workspace is never evicted from the workspace map: its result lands, and the next-oldest idle one goes instead", withLab({ config: { pfDelayMs: 2500 } }, async (l) => {
+  await l.api.real("busy-ws");
+  const running = l.api.run("actsub", "busy-ws"); // the oldest workspace, in flight
+  await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 101; i += 1) await l.api.post("/api/mode", { source: "real" }, `evict-${i}`);
+  assert.equal((await l.api.get("/api/info", { ws: "evict-0" })).json.source, "mock", "the oldest IDLE workspace was dropped to hold the bound");
+  assert.equal((await l.api.get("/api/info", { ws: "evict-100" })).json.source, "real");
+  const done = (await running).json;
+  assert.equal(done.verdict, "matches");
+  assert.equal((await l.api.get("/api/real/last", { ws: "busy-ws" })).json.result?.runId, done.runId, "the busy workspace was still there when its result came back");
+  assert.equal((await l.api.get("/api/info", { ws: "busy-ws" })).json.source, "real");
+}));
+
+test("S6: the summary follows the step's expectation: a hold retry still pending says the call has not executed, a first hold says held as expected", withLab({}, async (l) => {
+  await l.api.real();
+  const first = (await l.api.run("hold")).json;
+  assert.match(first.summary, /^Held for a human, as this case expects/);
+  const pending = (await l.api.retry(first.hold.instructionId)).json;
+  assert.equal(pending.verdict, "held");
+  assert.equal(pending.matches, false);
+  assert.equal(pending.summary, "Still waiting for the owner's approval: the call has not executed yet.");
+  assert.doesNotMatch(pending.summary, /as this case expects/);
+}));
+
+test("S7: the inferred hold shape carries the real HTTP status (200), not undefined", withLab({ config: { holdMode: "inferred" } }, async (l) => {
+  await l.api.real();
+  const j = (await l.api.run("hold")).json;
+  assert.equal(j.steps[0].basis, "inferred");
+  assert.equal(j.hold.http, 200);
+  assert.equal(j.steps[0].held.http, 200);
+}));
+
+test("S8: a 403 on a hold retry with no pending text says the door refused the retry (rejected, expired or already used), and claims no layer", withLab({}, async (l) => {
+  await l.api.real();
+  const id = (await l.api.run("hold")).json.hold.instructionId;
+  l.stub.reject(id);
+  const rejected = (await l.api.retry(id)).json;
+  const step = rejected.steps[0];
+  assert.equal(rejected.verdict, "does_not_match");
+  for (const text of [step.reason, step.note, JSON.stringify(step.trace.decisions)]) assert.doesNotMatch(text, /grant layer|before any AI policy|refused by a policy/i, text);
+  assert.match(step.reason, /the door refused the retry: the approval was rejected, expired or already used/);
+  assert.ok(!step.trace.decisions.some((d) => d.id === "grant"), "no grant decision is claimed");
+  // the stub answers a used id with the same shape (403, no pending text)
+  const id2 = (await l.api.run("hold")).json.hold.instructionId;
+  l.stub.approve(id2);
+  assert.equal((await l.api.retry(id2)).json.verdict, "matches");
+  const used = (await l.api.retry(id2)).json.steps[0];
+  assert.match(used.reason, /the door refused the retry: the approval was rejected, expired or already used/);
+  assertNoSecrets(l);
+}));
+
+test("S9: the simulated reasons say what the lab cannot check, not tenant facts, and still name the owner action", withLab({}, async (l) => {
+  const by = Object.fromEntries((await l.api.get("/api/info")).json.cases.map((c) => [c.id, c.reason]));
+  for (const id of ["claims", "group", "layered"]) {
+    assert.doesNotMatch(by[id], /does not exist yet/, id);
+    assert.match(by[id], /none is recorded for this lab/, id);
+    assert.match(by[id], /Owner action/, id);
+  }
+  assert.match(by.claims, /needs a PingFederate claim mapping for the claim/);
+  assert.match(by.group, /needs a PingFederate array claim for groups/);
+  assert.match(by.layered, /case 5/);
+}));
+
+test("S10: the three policy kinds own distinct read-only tools: block defaults to ClusterHealthTool (control CountTool), without BLOCK_TOOL in .env", async () => {
+  const l = await lab({ env: { BLOCK_TOOL: undefined } });
+  try {
+    assert.equal((await l.api.get("/api/info")).json.cases.find((c) => c.id === "block").available, true);
+    await l.api.real();
+    const blk = (await l.api.run("block")).json;
+    assert.equal(blk.verdict, "matches");
+    assert.deepEqual(blk.steps.map((s) => s.tool), ["ClusterHealthTool", "CountTool"]);
+    const act = (await l.api.run("actsub")).json;
+    const scope = (await l.api.run("scope")).json;
+    assert.deepEqual(act.steps.map((s) => s.tool), ["tools/list", "CountTool", "ListIndexTool"]);
+    assert.deepEqual(scope.steps.map((s) => s.tool), ["SearchIndexTool", "SearchIndexTool"]);
+    const tools = [act.steps[2].tool, scope.steps[0].tool, blk.steps[0].tool];
+    assert.equal(new Set(tools).size, 3, "act.sub, scope and block each gate their own tool");
+  } finally { await l.close(); }
+  const hold = await lab({ env: { HOLD_TOOL: "ClusterHealthTool" } });
+  try {
+    assert.equal((await hold.api.get("/api/info")).json.cases.find((c) => c.id === "hold").available, true, "ClusterHealthTool is on the read-only list");
+  } finally { await hold.close(); }
+  const write = await lab({ env: { BLOCK_TOOL: "DeleteIndexTool" } });
+  try { assert.equal((await write.api.get("/api/info")).json.cases.find((c) => c.id === "block").available, false, "still no tool that writes"); } finally { await write.close(); }
+});
+
+test("S10: a block tool that refuses at the GRANT (HTTP 403) is does_not_match with the grant note, never a pass", withLab({ config: { grantDenied: ["ClusterHealthTool"] } }, async (l) => {
+  await l.api.real();
+  const j = (await l.api.run("block")).json;
+  assert.equal(j.verdict, "does_not_match");
+  assert.equal(j.matches, false);
+  assert.equal(j.steps[0].observed, "refused-at-grant");
+  assert.equal(j.steps[0].verdict, "does_not_match");
+  assert.equal(j.steps[0].note, "refused at the grant, not by the block policy: the grant must permit this tool");
+  assert.equal(j.steps[1].verdict, "matches", "the control tool is still served");
+}));
+
+test("S10: a BLOCK_TOOL that another real case uses makes the block case unavailable, with that reason", async () => {
+  for (const [env, owner] of [[{ BLOCK_TOOL: "ListIndexTool" }, /act\.sub/], [{ BLOCK_TOOL: "CountTool" }, /act\.sub/], [{ BLOCK_TOOL: "SearchIndexTool" }, /scope/], [{ BLOCK_TOOL: "ClusterHealthTool", SCOPE_TOOL: "ClusterHealthTool" }, /scope/]]) {
+    const l = await lab({ env });
+    try {
+      const block = (await l.api.get("/api/info")).json.cases.find((c) => c.id === "block");
+      assert.equal(block.available, false, JSON.stringify(env));
+      assert.match(block.reason, owner, block.reason);
+      assert.match(block.reason, /own tool|its own/, block.reason);
+      await l.api.real();
+      assert.equal((await l.api.run("block")).status, 409);
+      assert.equal(l.stub.log.length, 0, "nothing was sent");
+    } finally { await l.close(); }
+  }
 });

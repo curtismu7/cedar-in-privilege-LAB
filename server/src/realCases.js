@@ -6,20 +6,33 @@
 //                            or in the console, and the page only retries with the approval id (retryHold). The page never approves.
 //   scope   real             two tokens (the base scope, then PF_SCOPE_ALT) and one tool: refused without the scope, served with it.
 //   actsub  real             one token, tools/list (information only), CountTool (served) and ListIndexTool (refused): the measured table's shape.
-//   block   real             one token, the blocked tool (refused) and a control tool (served).
+//   block   real             one token, the blocked tool (ClusterHealthTool by default, refused) and a control tool (CountTool, served).
 //   stepup, claims, user, group, layered   simulated, each with the reason and the owner action that would unlock it.
 //
 // Guard contract (the same as realMode.js): the server never calls out unless a validated .env says where; the hosts come from that .env only
 // (hostsFor), never from a request; secrets leave this module only through redact(); the real bearer token is never returned or put in a trace
 // (a label with its length stands in); 15 s per call, 25 s per run, a 256 KiB reply cap, redirect "error". Tools are read-only: CountTool,
-// ListIndexTool, SearchIndexTool and nothing else, so no call here can change anything on the door.
+// ListIndexTool, SearchIndexTool, ClusterHealthTool and nothing else, so no call here can change anything on the door.
 //
 // HONESTY: a result says "matches" or "does NOT match" what the case expects, never a pass banner. A real trace's decisions are `observed` (read
 // from the reply) or `inferred` (read from its outcome), never `checked`: the real gateway reports no per-check detail.
 import { parseMcpBody, classifyVerdict, redact, basicAuthValue, describeAct, DEFAULT_INDEX, validateEnv } from "../../scripts/real-probe-lib.mjs";
 import { sentHeaders, bearerForDisplay } from "./gatewayTrace.js";
 
-export const READ_ONLY_TOOLS = ["CountTool", "ListIndexTool", "SearchIndexTool"];
+// Read-only tools only. Each real policy kind owns a DISTINCT one on the door, so a refusal is never ambiguous: the act.sub gate is on ListIndexTool
+// (CountTool is its served control), the scope gate on SearchIndexTool, the block on ClusterHealthTool (CountTool is its served control).
+export const READ_ONLY_TOOLS = ["CountTool", "ListIndexTool", "SearchIndexTool", "ClusterHealthTool"];
+export const DEFAULT_BLOCK_TOOL = "ClusterHealthTool";
+const ACTSUB_TOOLS = ["CountTool", "ListIndexTool"];
+// Hold MINTS (not retries) are spaced out: each one is a real hold and a real PingID push on the owner's phone, and the tenant rate-limits pushes
+// (5 per 10 minutes, then a 30 minute lock). HOLD_COOLDOWN_MS changes it; 0 turns it off (tests only).
+export const DEFAULT_HOLD_COOLDOWN_MS = 30000;
+export function holdCooldownMs(env) {
+  const v = String(env?.HOLD_COOLDOWN_MS ?? "").trim();
+  if (v === "") return DEFAULT_HOLD_COOLDOWN_MS;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 3600000) : DEFAULT_HOLD_COOLDOWN_MS;
+}
 // The header that carries the approval id on a retry is named by the door's own hold reply (error.data.retry_header), never by this lab: a name
 // that does not look like an X- header is ignored, so a hostile reply cannot make the lab overwrite Host or Authorization. When a reply does not
 // name one (the inferred hold shape), the owner may set HOLD_RETRY_HEADER in .env; otherwise there is no retry from the page.
@@ -36,10 +49,10 @@ export const REAL_KIND = { hold: "owner-completes", scope: "real", actsub: "real
 // Why a case stays simulated, with the owner action that would unlock it. Plain text, no value from any file.
 export const SIMULATED_REASON = {
   stepup: "Simulated: the approver's PingID step-up is a human tapping a phone, which a page cannot do. Owner action: approve the hold from case 1 on your phone with PingID, then retry with its approval id.",
-  claims: "Simulated: a custom claim needs a PingFederate claim mapping that does not exist yet. Owner action: add the claim to the token manager's attribute contract and map it, then a policy can name it.",
+  claims: "Simulated: this lab cannot check the tenant. A custom claim needs a PingFederate claim mapping for the claim; none is recorded for this lab. Owner action: add the claim to the token manager's attribute contract and map it, then a policy can name it.",
   user: "Simulated: the user (sub) case needs a token for a signed-in user, and this lab only mints a client-credentials token for an agent. Owner action: sign a user in and supply a user token.",
-  group: "Simulated: a group in a list claim needs a PingFederate array claim that does not exist yet. Owner action: map a groups array claim in the token manager.",
-  layered: "Simulated: the layered case needs three Active policies on one tool, one of them the claim policy of case 5, which waits on its PingFederate claim mapping. Owner action: the claim mapping of case 5."
+  group: "Simulated: this lab cannot check the tenant. A group in a list claim needs a PingFederate array claim for groups; none is recorded for this lab. Owner action: map a groups array claim in the token manager.",
+  layered: "Simulated: this lab cannot check the tenant. The layered case needs three Active policies on one tool, one of them the claim policy of case 5, which needs a PingFederate claim mapping for its claim; none is recorded for this lab. Owner action: the claim mapping of case 5."
 };
 
 // ---- Env: which keys each case needs --------------------------------------------------------------------------------------------------------
@@ -49,7 +62,7 @@ const present = (env, k) => String(env?.[k] ?? "").trim() !== "";
 const PF_KEYS = ["PF_ISSUER", "PF_CLIENT_ID", "PF_CLIENT_SECRET", "PF_SCOPE", "DOOR_URL"];
 const isLoopback = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
 
-export const REAL_ENV_KEYS = [...PF_KEYS, "PROBE_INDEX", "PF_SCOPE_ALT", "SCOPE_TOOL", "BLOCK_TOOL", "HOLD_DOOR_URL", "HOLD_AGENT_KEY", "HOLD_TOOL", "HOLD_RETRY_HEADER"];
+export const REAL_ENV_KEYS = [...PF_KEYS, "PROBE_INDEX", "PF_SCOPE_ALT", "SCOPE_TOOL", "BLOCK_TOOL", "HOLD_DOOR_URL", "HOLD_AGENT_KEY", "HOLD_TOOL", "HOLD_RETRY_HEADER", "HOLD_COOLDOWN_MS"];
 
 function urlProblem(key, value) {
   let u;
@@ -92,10 +105,11 @@ export function checkEnv(env = {}) {
   else if (alt === String(env.PF_SCOPE ?? "").trim()) scopeProblems.push("PF_SCOPE_ALT must differ from PF_SCOPE");
   else if (!/^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/.test(alt) || alt.length > 500) scopeProblems.push("PF_SCOPE_ALT must be printable scope names separated by single spaces");
   if (!READ_ONLY_TOOLS.includes(scopeTool)) scopeProblems.push(`SCOPE_TOOL must be one of ${READ_ONLY_TOOLS.join(", ")}`);
-  const blockTool = String(env.BLOCK_TOOL ?? "").trim();
+  const blockTool = String(env.BLOCK_TOOL ?? "").trim() || DEFAULT_BLOCK_TOOL;
   const blockProblems = [];
-  if (!blockTool) blockProblems.push("missing: BLOCK_TOOL (the tool the block policy refuses)");
-  else if (!READ_ONLY_TOOLS.includes(blockTool)) blockProblems.push(`BLOCK_TOOL must be one of ${READ_ONLY_TOOLS.join(", ")}`);
+  if (!READ_ONLY_TOOLS.includes(blockTool)) blockProblems.push(`BLOCK_TOOL must be one of ${READ_ONLY_TOOLS.join(", ")}`);
+  else if (ACTSUB_TOOLS.includes(blockTool)) blockProblems.push(`BLOCK_TOOL ${blockTool} is the act.sub case's tool: the block policy needs its own tool (default ${DEFAULT_BLOCK_TOOL}), or a refusal could come from either policy`);
+  else if (blockTool === scopeTool) blockProblems.push(`BLOCK_TOOL ${blockTool} is the scope case's tool (SCOPE_TOOL): the block policy needs its own tool (default ${DEFAULT_BLOCK_TOOL}), or a refusal could come from either policy`);
   return { pf, hold, scope: { ok: scopeProblems.length === 0, problems: scopeProblems, tool: scopeTool }, block: { ok: blockProblems.length === 0, problems: blockProblems, tool: blockTool } };
 }
 
@@ -142,25 +156,25 @@ const EXPECT_TEXT = { allowed: "served", refused: "refused by an AI policy", hel
 
 export function planFor(caseId, env, { approvalId = null, retryHeader = null } = {}) {
   const index = String(env.PROBE_INDEX ?? "").trim() || DEFAULT_INDEX;
-  const call = (tool, expect, token = "t1") => ({ token, method: "tools/call", tool, args: argsFor(tool, index), expect });
+  const call = (tool, expect, token = "t1", policy = "policy under test") => ({ token, method: "tools/call", tool, args: argsFor(tool, index), expect, policy });
   if (caseId === "actsub") {
-    return { credential: "pf", tokens: [{ id: "t1", scope: env.PF_SCOPE }], steps: [{ token: "t1", method: "tools/list", tool: "tools/list", args: {}, expect: "info" }, call("CountTool", "allowed"), call("ListIndexTool", "refused")],
+    return { credential: "pf", tokens: [{ id: "t1", scope: env.PF_SCOPE }], steps: [{ token: "t1", method: "tools/list", tool: "tools/list", args: {}, expect: "info" }, call("CountTool", "allowed", "t1", "act.sub policy"), call("ListIndexTool", "refused", "t1", "act.sub policy")],
       expected: "CountTool served (its act.sub policy names this agent) and ListIndexTool refused (its act.sub policy names a different value), with one token" };
   }
   if (caseId === "scope") {
     const check = checkEnv(env).scope;
-    return { credential: "pf", tokens: [{ id: "t1", scope: env.PF_SCOPE }, { id: "t2", scope: env.PF_SCOPE_ALT }], steps: [call(check.tool, "refused", "t1"), call(check.tool, "allowed", "t2")],
+    return { credential: "pf", tokens: [{ id: "t1", scope: env.PF_SCOPE }, { id: "t2", scope: env.PF_SCOPE_ALT }], steps: [call(check.tool, "refused", "t1", "scope policy"), call(check.tool, "allowed", "t2", "scope policy")],
       expected: `${check.tool} refused with a token that lacks the scope the policy wants, and served with a token that carries it` };
   }
   if (caseId === "block") {
-    const blocked = String(env.BLOCK_TOOL).trim();
-    const control = blocked === "CountTool" ? "SearchIndexTool" : "CountTool";
-    return { credential: "pf", tokens: [{ id: "t1", scope: env.PF_SCOPE }], steps: [call(blocked, "refused"), call(control, "allowed")],
+    const blocked = checkEnv(env).block.tool;
+    const control = "CountTool"; // a block tool may never be CountTool (checkEnv), so the control is always another tool
+    return { credential: "pf", tokens: [{ id: "t1", scope: env.PF_SCOPE }], steps: [call(blocked, "refused", "t1", "block policy"), call(control, "allowed")],
       expected: `${blocked} refused for this token, and ${control} on the same door still served` };
   }
   if (caseId === "hold") {
     const tool = checkEnv(env).hold.tool;
-    return { credential: "agent-key", tokens: [], steps: [{ token: null, method: "tools/call", tool, args: argsFor(tool, index), expect: approvalId ? "executed" : "held" }],
+    return { credential: "agent-key", tokens: [], steps: [{ token: null, method: "tools/call", tool, args: argsFor(tool, index), expect: approvalId ? "executed" : "held", policy: "hold policy" }],
       expected: approvalId ? `${tool} served once the owner has approved the hold (the approval id is sent in the header the door's hold reply names)` : `${tool} held for a human: HTTP 403 pending_approval with an instruction id (first step only; the owner approves)`, approvalId };
   }
   return null;
@@ -182,7 +196,7 @@ export function classifyReply({ status, body, text = "", expectId = null }) {
   }
   const resultText = replyText(body);
   if (status === 200 && body && typeof body === "object" && (expectId === null || body.id === expectId) && /pending_approval/i.test(resultText)) {
-    return { observed: "held", basis: "inferred", reason: "HTTP 200 whose text says pending_approval: held (inferred from the words)", held: { instructionId: /ins_[A-Za-z0-9_-]{1,60}/.exec(resultText)?.[0] || null, expiresAt: null, retryHeader: null, policyIds: [], reason: null } };
+    return { observed: "held", basis: "inferred", reason: "HTTP 200 whose text says pending_approval: held (inferred from the words)", held: { instructionId: /ins_[A-Za-z0-9_-]{1,60}/.exec(resultText)?.[0] || null, expiresAt: null, retryHeader: null, policyIds: [], reason: null, http: status } };
   }
   if (status === 401) {
     const notFound = /token_not_found/i.test(text) || /token_not_found/i.test(errText);
@@ -202,7 +216,7 @@ function heldFrom(d, status) {
 
 const NOT_ACTIVE = "may not be Active yet: a Candidate policy is not enforced, a change can take seconds to minutes to reach the gateway, and a deleted or principal-pinned policy fails open";
 // expect + observed -> { verdict, matches, note }. `verdict` is one of matches / does_not_match / fail_open / held / token_error / unreadable / info.
-export function stepVerdict(expect, observed, { toolError = false } = {}) {
+export function stepVerdict(expect, observed, { toolError = false, policy = "policy under test" } = {}) {
   if (expect === "info") return { verdict: "info", matches: null, note: null };
   if (observed === "token-rejected") return { verdict: "token_error", matches: false, note: "the door did not accept the token, so this step says nothing about the policy" };
   if (observed === "unreadable") return { verdict: "unreadable", matches: false, note: "the reply could not be read as a JSON-RPC answer, so this step says nothing about the policy" };
@@ -217,7 +231,7 @@ export function stepVerdict(expect, observed, { toolError = false } = {}) {
     if (observed === "refused-by-policy") return { verdict: "matches", matches: true, note: null };
     if (executed) return { verdict: "fail_open", matches: false, note: `FAIL-OPEN: the call executed where a refusal was expected; the policy ${NOT_ACTIVE}` };
     if (observed === "held") return { verdict: "does_not_match", matches: false, note: `held where a refusal was expected; the policy ${NOT_ACTIVE.replace("may not be Active yet", "may not be the one that answered")}` };
-    return { verdict: "does_not_match", matches: false, note: "refused at the grant layer (HTTP 403), before any AI policy: it says nothing about the policy under test" };
+    return { verdict: "does_not_match", matches: false, note: `refused at the grant, not by the ${policy}: the grant must permit this tool` };
   }
   if (expect === "held") {
     if (observed === "held") return { verdict: "held", matches: true, note: null };
@@ -243,12 +257,14 @@ const SUMMARY = {
   does_not_match: "Does NOT match what this case expects.",
   fail_open: "FAIL-OPEN: a call executed where a refusal or a hold was expected.",
   held: "Held for a human, as this case expects: waiting for the owner's approval. The page never approves.",
+  heldPending: "Still waiting for the owner's approval: the call has not executed yet.",
   token_error: "Token error: no token (or an unaccepted one), so no policy was exercised.",
   unreadable: "Unreadable: a reply could not be read, so this run says nothing about the policy."
 };
 
 // ---- Reading replies ---------------------------------------------------------------------------------------------------------------------------
 async function readBounded(res, max) {
+  if (!res.body) return ""; // 204, 205, 304: no body to read
   const reader = res.body.getReader();
   const chunks = []; let total = 0;
   for (;;) {
@@ -328,7 +344,10 @@ export async function runRealCase({ caseId, env, approvalId = null, retryHeader 
 
   const doorUrl = String((caseId === "hold" ? env.HOLD_DOOR_URL : env.DOOR_URL)).trim();
   const door = new URL(doorUrl);
+  // Every displayed URL is origin + path only: a query or fragment (an API key a door URL may carry) and any userinfo never leave the server. The full
+  // URL is still what is SENT, and its query values are added to the redaction list for anything a door echoes back.
   const shownUrl = `${door.origin}${door.pathname}`;
+  for (const piece of [door.search.slice(1), door.hash.slice(1), ...door.searchParams.values(), door.username, door.password]) if (piece && piece.length >= 4) secrets.push(piece);
   const tokens = []; const byId = new Map();
   const steps = [];
   const at = new Date().toISOString();
@@ -337,7 +356,8 @@ export async function runRealCase({ caseId, env, approvalId = null, retryHeader 
   const getToken = async (t) => {
     if (byId.has(t.id)) return byId.get(t.id);
     const form = { grant_type: "client_credentials", scope: t.scope, audience: doorUrl, resource: doorUrl };
-    const entry = { id: t.id, scope: clean(t.scope, secrets, 500), request: { method: "POST", url: `${new URL(env.PF_ISSUER).origin}/as/token.oauth2`, authorization: "Basic <client credentials, kept on the server>", form: { ...form, scope: clean(t.scope, secrets, 500) } }, status: null, ok: false };
+    const shownForm = { grant_type: form.grant_type, scope: clean(t.scope, secrets, 500), audience: clean(shownUrl, secrets, 300), resource: clean(shownUrl, secrets, 300) };
+    const entry = { id: t.id, scope: clean(t.scope, secrets, 500), request: { method: "POST", url: `${new URL(env.PF_ISSUER).origin}/as/token.oauth2`, authorization: "Basic <client credentials, kept on the server>", form: shownForm }, status: null, ok: false };
     try {
       const r = await post(new URL("/as/token.oauth2", env.PF_ISSUER).toString(), { "content-type": "application/x-www-form-urlencoded", accept: "application/json", authorization: `Basic ${basicAuthValue(env.PF_CLIENT_ID, env.PF_CLIENT_SECRET)}` }, new URLSearchParams(form).toString());
       entry.status = r.status;
@@ -418,8 +438,11 @@ export async function runRealCase({ caseId, env, approvalId = null, retryHeader 
       continue;
     }
     const body = parseMcpBody(answer.text);
-    const cls = classifyReply({ status: answer.status, body, text: answer.text, expectId: rpcId });
-    const v = stepVerdict(step.expect, cls.observed, { toolError: cls.toolError });
+    let cls = classifyReply({ status: answer.status, body, text: answer.text, expectId: rpcId });
+    // A 403 on a retry with no pending text: the door refused the retry (the approval was rejected, expired or already used). Which layer answered is
+    // not known, so none is claimed (the shared classifier would call it a grant refusal).
+    if (approvalId && cls.observed === "refused-at-grant") cls = { observed: "retry-refused", basis: "observed", reason: "the door refused the retry: the approval was rejected, expired or already used (HTTP 403, no pending_approval text)" };
+    const v = stepVerdict(step.expect, cls.observed, { toolError: cls.toolError, policy: step.policy });
     const trace = mkTrace({ rpc, authorization: bearerLabel, requestHeaders, status: answer.status, ct: answer.ct, rid: answer.rid, body, cls, tool: step.tool, setup, at: new Date().toISOString() });
     // What the reply itself said (a JSON-RPC error message), redacted: a rejected hold is recognised by its words, never assumed.
     const said = rpcError(body) && typeof rpcError(body).message === "string" && cls.observed !== "held" ? clean(rpcError(body).message, secrets, 200) : null;
@@ -438,10 +461,11 @@ export async function runRealCase({ caseId, env, approvalId = null, retryHeader 
   if (tokenFailed) verdict = "token_error";
   const held = steps.find((s) => s.held)?.held || null;
   const notes = [...new Set(steps.map((s) => s.note).filter(Boolean))];
+  const heldAsExpected = steps.some((s) => s.verdict === "held" && s.matches === true);
   const result = {
     runId: nextRunId(), at, label: "real", source: "real", case: caseId, phase: approvalId ? "retry" : "run",
-    verdict, matches: verdict === "matches" || (verdict === "held" && steps.some((s) => s.verdict === "held" && s.matches === true)),
-    summary: SUMMARY[verdict], expected: plan.expected, notes,
+    verdict, matches: verdict === "matches" || (verdict === "held" && heldAsExpected),
+    summary: verdict === "held" && !heldAsExpected ? SUMMARY.heldPending : SUMMARY[verdict], expected: plan.expected, notes,
     issuerOrigin: plan.credential === "pf" ? new URL(env.PF_ISSUER).origin : null, doorOrigin: door.origin,
     tokens, steps, partial: steps.some((s) => s.verdict === "not_run") || Boolean(tokenFailed),
     traceBasis: "Every decision in a real trace is observed (read from the reply) or inferred (read from its outcome), never checked: the real gateway reports no per-check detail.",

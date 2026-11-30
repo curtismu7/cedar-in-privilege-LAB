@@ -39,8 +39,10 @@ export function defaultConfig() {
     policies: [
       { tool: "CountTool", kind: "actsub", value: STUB.agent, state: "Active" },
       { tool: "ListIndexTool", kind: "actsub", value: "agent-b-example", state: "Active" },
-      { tool: "SearchIndexTool", kind: "scope", value: "index:search-example", state: "Active" }
+      { tool: "SearchIndexTool", kind: "scope", value: "index:search-example", state: "Active" },
+      { tool: "ClusterHealthTool", kind: "block", state: "Active" }
     ],
+    grantDenied: [],       // a tool in this list is refused at the GRANT: a plain HTTP 403 before any AI policy is evaluated
     deniedScopes: [],      // a requested scope in this list answers 400 invalid_scope
     pfDelayMs: 0,          // PingFederate answers this late
     slowTools: {},         // { ToolName: ms } the door answers tools/call this late
@@ -110,10 +112,11 @@ export async function startRealStub(overrides = {}) {
     if (!claims) return json(res, 401, { error: "unauthorized", error_description: config.leak ? `rejected ${auth}` : "token not accepted" });
     if (claims.aud !== doorUrl) return json(res, 401, { error: "token_not_found", error_description: `auth rejected: reason=token_not_found${config.leak ? ` for ${auth}` : ""}` });
     if (config.garbage) { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><body>login</body></html>"); }
-    if (msg.method === "tools/list") return rpc(res, 200, msg.id, { result: { tools: [{ name: "CountTool" }, { name: "ListIndexTool" }, { name: "SearchIndexTool" }] } });
+    if (msg.method === "tools/list") return rpc(res, 200, msg.id, { result: { tools: [{ name: "CountTool" }, { name: "ListIndexTool" }, { name: "SearchIndexTool" }, { name: "ClusterHealthTool" }] } });
     if (msg.method !== "tools/call") return rpc(res, 200, msg.id, { result: {} });
     const tool = msg.params && msg.params.name;
     if (config.slowTools[tool]) await sleep(config.slowTools[tool], res);
+    if (config.grantDenied.includes(tool)) return json(res, 403, { error: "forbidden", error_description: "the grant does not allow this tool" });
     const refusal = evaluate(tool, claims);
     if (refusal) return rpc(res, 400, msg.id, { error: { code: -32600, message: `action denied by policy: ${refusal}${config.leak ? ` (token ${token})` : ""}` } });
     return rpc(res, 200, msg.id, served(tool));
@@ -181,7 +184,7 @@ export async function startRealStub(overrides = {}) {
     // The .env text that points the lab at this stub (fake values; names are the lab's own keys).
     envText: (extra = {}) => Object.entries({
       PF_ISSUER: origin, PF_CLIENT_ID: STUB.clientId, PF_CLIENT_SECRET: STUB.clientSecret, PF_SCOPE: STUB.scopeBase, DOOR_URL: `${origin}/mcp`,
-      PF_SCOPE_ALT: STUB.scopeAlt, SCOPE_TOOL: "SearchIndexTool", BLOCK_TOOL: "ListIndexTool",
+      PF_SCOPE_ALT: STUB.scopeAlt, SCOPE_TOOL: "SearchIndexTool", BLOCK_TOOL: "ClusterHealthTool", HOLD_COOLDOWN_MS: "0",
       HOLD_DOOR_URL: `${origin}/hold`, HOLD_AGENT_KEY: STUB.agentKey, HOLD_TOOL: "SearchIndexTool", ...extra
     }).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join("\n") + "\n",
     close: () => new Promise((resolve) => { try { server.closeAllConnections(); } catch { /* old node */ } server.close(() => resolve()); })
