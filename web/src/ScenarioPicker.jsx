@@ -67,7 +67,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
           <h3>
             {c.n}. {c.title}{" "}
             <span className={`chip ${c.basis === "simulated" ? "basis-unmeasured" : c.basis === "measured once" ? "basis-measured" : "basis-partial"}`} data-testid={`case-basis-${c.id}`}>
-              {c.basis === "simulated" ? (hasRealCounterpart(c.id) ? "mock run: simulated" : "simulated here") : c.basis === "measured once" ? "measured once, 2026-11-16" : "simulated; step-up factor measured 2026-11-18"}
+              {c.basis === "simulated" ? (hasRealCounterpart(c.id) ? "mock run: simulated" : "simulated here") : c.basis === "measured once" ? "measured once, 2026-11-16" : "mock run: simulated; a real PingID enrolment and sign-in chain was recorded once on 2026-11-18 outside this lab and not re-run here; its composition with a real hold is not tested"}
             </span>{" "}
             {kindOf(c.id) && <span className={`chip real-kind kind-${kindOf(c.id).real}`} data-testid={`case-kind-${c.id}`}>{kindTitle(kindOf(c.id))}</span>}
           </h3>

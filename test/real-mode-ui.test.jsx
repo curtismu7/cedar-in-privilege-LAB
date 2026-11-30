@@ -175,7 +175,7 @@ describe("the case labels", () => {
     expect(screen.getByTestId("case-kind-hold").textContent).toBe("Real (owner completes)");
     expect(screen.getByTestId("case-basis-hold").textContent).toBe("mock run: simulated");
     expect(screen.getByTestId("case-basis-claims").textContent).toBe("simulated here");
-    expect(screen.getByTestId("case-basis-stepup").textContent).toBe("simulated; step-up factor measured 2026-11-18");
+    expect(screen.getByTestId("case-basis-stepup").textContent).toBe("mock run: simulated; a real PingID enrolment and sign-in chain was recorded once on 2026-11-18 outside this lab and not re-run here; its composition with a real hold is not tested");
     expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
     fireEvent.change(await screen.findByTestId("mode-select"), { target: { value: "real" } });
     await waitFor(() => expect(screen.getByTestId("real-run")).toBeTruthy());
