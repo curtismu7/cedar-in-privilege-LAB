@@ -12,7 +12,7 @@
   - "---" on its own line separates one section from the next.
   - No slide is held longer than 10 seconds (owner, 2026-11-22): keep each slide to about 40 words.
   - This repo is public: no host names, tenant ids, client ids or user names here.
-  - This lab has no Real mode: every run is simulated. Each bubble says so; the measured card is the only measured content.
+  - This film shows Mock: every run is simulated. Each bubble says so; the measured card is the only measured content. (Real mode exists, owner-gated, and is not in this film.)
   - Live values go in {braces}, filled from the page by the Story wiring (storyWiring.js).
 -->
 
