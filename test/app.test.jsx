@@ -34,7 +34,13 @@ const catalog = (pack = "airlines") => ({
   isIsNot: IS_IS_NOT,
   evidence: EVIDENCE
 });
-const REAL_REASON = "Real is owner-gated: with a valid local .env the page runs the read-only probe for the act.sub case (the server never calls out without it; a run is the four read-only POSTs npm run real makes). The hold and scope cases stay simulated: to see hold and scope policies on a live door use the Privilege AI Policies and PingFederate Token Demo pages of the full demo app.";
+const REAL_REASON = "Real is owner-gated: with a valid local .env the page runs read-only calls on the live door for the act.sub, scope and block cases, and the first step of the hold case (one call that mints a hold; the owner approves on their phone or in the console, the page never does). The server never calls out without it. The step-up, claims, user, group and layered cases stay simulated, each with the reason and the owner action that would unlock it.";
+// What GET /api/info lists per case when Real is unavailable: the kind never changes, only whether it can run.
+const KINDS = { hold: "owner-completes", scope: "real", actsub: "real", block: "real" };
+const infoCases = (available = false) => CASES.map((c) => {
+  const real = KINDS[c.id] || "simulated";
+  return { id: c.id, n: c.n, title: c.title, real, label: real, available: real !== "simulated" && available, reason: real === "simulated" ? `Simulated: ${c.id} has no real counterpart yet. Owner action: example.` : available ? null : "Real needs a local .env this server can use (example)." };
+});
 const j = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
 // `fail`: (path) => undefined | "reject" | { status, html: true }
@@ -47,7 +53,7 @@ function mockFetch({ fail = () => undefined } = {}) {
     if (f === "reject") return Promise.reject(new TypeError("Failed to fetch"));
     if (f && f.html) return Promise.resolve({ ok: false, status: f.status, json: () => Promise.reject(new SyntaxError("<html")) });
     if (path.startsWith("/api/catalog")) return j(catalog(new URL(path, "http://x").searchParams.get("pack") || "airlines"));
-    if (path === "/api/info") return j({ source: "mock", realAvailable: false, realReason: REAL_REASON });
+    if (path === "/api/info") return j({ source: "mock", realAvailable: false, realReason: REAL_REASON, runInProgress: false, realBusy: false, cases: infoCases(false) });
     if (path === "/api/run") return j(runScenario(SCENARIOS.find((s) => s.id === JSON.parse(opts.body).scenario)));
     if (path === "/api/agent/ask") {
       const b = JSON.parse(opts.body);
@@ -81,7 +87,8 @@ describe("the page", () => {
     expect(banner.textContent).toMatch(/not a Cedar engine/);
     expect(banner.textContent).toMatch(/FIVE Cedar rule shapes/);
     expect(banner.textContent).toMatch(/Only the act\.sub case has a result measured on a real tenant/);
-    expect(banner.textContent).toMatch(/every other case is simulated/);
+    expect(banner.textContent).toMatch(/every other mock run is simulated/);
+    expect(banner.textContent).toMatch(/Nothing leaves this machine in Mock/);
     expect(banner.compareDocumentPosition(screen.getByTestId("intro")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -93,7 +100,7 @@ describe("the page", () => {
     for (const id of ["mode-select", "theme-select", "presenter", "reset"]) expect(within(menu).getByTestId(id)).toBeTruthy();
   });
 
-  it("the Real option is disabled with a visible reason that names the .env gate and the simulated hold/scope cases; Mock is the pressed value", async () => {
+  it("the Real option is disabled with a visible reason that names the .env gate and the cases that stay simulated; Mock is the pressed value", async () => {
     mockFetch();
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(true));
@@ -101,7 +108,7 @@ describe("the page", () => {
     expect(screen.getByTestId("mode-select").value).toBe("mock");
     const reason = screen.getByTestId("real-reason");
     expect(reason.textContent).toMatch(/Real needs the owner's local \.env/);
-    expect(reason.textContent).toMatch(/read-only probe/);
+    expect(reason.textContent).toMatch(/read-only calls on a live door/);
     // The link to the reason is set in an effect after the render that disables the button, so wait for it rather than read it at once.
     await waitFor(() => expect(screen.getByTestId("mode-select").getAttribute("aria-describedby")).toBe("real-reason"));
   });
@@ -501,7 +508,7 @@ describe("ScenarioPicker", () => {
     const { rerender } = render(<ScenarioPicker cases={CASES} scenarios={scenarios} active={null} onSelect={() => {}} />);
     expect(visible()).toEqual([CASES[0].id]);
     const select = screen.getByTestId("case-select");
-    expect([...select.options].map((o) => o.textContent)).toEqual(CASES.map((c) => `${c.n}. ${c.title}`));
+    expect([...select.options].map((o) => o.textContent)).toEqual(CASES.map((c) => `${c.n}. ${c.title}`));   // no labels before /api/info has said which kind each case is
     fireEvent.change(select, { target: { value: "actsub" } });
     expect(visible()).toEqual(["actsub"]);
     expect(select.value).toBe("actsub");

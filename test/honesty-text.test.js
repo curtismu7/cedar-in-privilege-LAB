@@ -162,8 +162,10 @@ test("Real is described as owner-gated with a .env, which cases are real, and wh
   assert.match(idx, /the page never does/);
   assert.match(idx, /step-up, claims, user, group and layered cases stay simulated/);
   assert.match(shown("README.md"), /Real is owner-gated/);
-  assert.match(shown("README.md"), /netguard hole scoped to exactly the two/);
-  assert.match(shown("docs/talk-track.md"), /Real runs the same read-only probe/);
+  assert.match(shown("README.md"), /netguard hole scoped to exactly the hosts that `\.env` names for the case/);
+  assert.match(shown("README.md"), /never a pass banner/);
+  assert.match(shown("docs/talk-track.md"), /four cases: act\.sub, scope and block \(Real\), and the first step of the hold \(Real, owner completes/);
+  assert.match(shown("docs/talk-track.md"), /one observation/);
 });
 
 // F05, tightened 2026-11-28: narrowing only, not a grant, not the RequiredClaims gate and not a regex engine were UNVERIFIED claims that no one
@@ -185,4 +187,28 @@ test("no measured statement and no diagram text says the refusal message names t
   assert.doesNotMatch(diagram, NAMES);
   assert.match(diagram, /the message carries the policy's reason/);
   assert.match(GUIDE.steps[7].notes.find((n) => /-32600/.test(n.text)).text, /message carried the policy's reason \(the tool and the required act\.sub value; one real agent, one run\)/);
+});
+
+// 2026-11-29, the web side of Real: a verdict is "matches" or "does not match", never a pass banner; the real trace says its decisions are
+// observed or inferred and never "checked"; the real bearer is a label, never drawn; and a simulated case is labelled with its reason.
+test("the Real run panel never shows a pass banner or a bearer value, and the real trace says observed or inferred, never checked", () => {
+  for (const f of ["web/src/RealRunPanel.jsx", "web/src/realKinds.js", "web/src/Banner.jsx", "web/src/LabTrace.jsx"]) {
+    assert.doesNotMatch(shown(f), /\bPASS(ED)?\b|\bpassed\b|all checks|✓|✔/, `${f}: a pass banner`);
+  }
+  const lab = read("web/src/LabTrace.jsx");
+  const real = lab.slice(lab.indexOf("REAL_TRACE_TITLE"), lab.indexOf("export const TRACE_HOT"));
+  assert.match(real, /What the real door answered/);
+  assert.match(real, /observed/);
+  assert.match(real, /inferred/);
+  assert.doesNotMatch(real, /\bchecked\b/i);
+  assert.doesNotMatch(shown("web/src/RealRunPanel.jsx"), /tokenShown|result\.token\b|\.accessToken|\.access_token/, "the page must not read a bearer value");
+});
+
+test("Real mode says plainly which cases stay simulated and that the page never approves a hold", () => {
+  const kinds = shown("web/src/realKinds.js");
+  assert.match(kinds, /Real \(owner completes\)/);
+  assert.match(kinds, /never on this page/);
+  assert.match(shown("web/src/Banner.jsx"), /Real: calling a live door/);
+  assert.match(shown("web/src/Banner.jsx"), /step-up, claims, user, group and\s+layered cases have no real counterpart yet and stay simulated/);
+  assert.match(shown("web/src/RealRunPanel.jsx"), /This page never approves/);
 });

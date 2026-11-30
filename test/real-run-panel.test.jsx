@@ -1,54 +1,245 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import React from "react";
-import RealRunPanel from "../web/src/RealRunPanel.jsx";
+import RealRunPanel, { RealResult } from "../web/src/RealRunPanel.jsx";
 
-// The panel against a stubbed fetch: proves the verdict table renders the server's shape, the REAL badge and labels are on,
-// the error path surfaces the server's message, and no mock-run wording is reused.
+// The Real run panel against a stubbed fetch: every verdict is drawn in plain words (never a pass banner), the redacted bearer label is the only
+// token shown, the real trace is titled "What the real door answered", and the hold box offers a retry with the approval id (the page never approves).
 
+beforeAll(() => {
+  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  if (!HTMLElement.prototype.hasPointerCapture) HTMLElement.prototype.hasPointerCapture = () => false;
+  if (!HTMLElement.prototype.releasePointerCapture) HTMLElement.prototype.releasePointerCapture = () => {};
+});
 afterEach(() => { vi.unstubAllGlobals(); cleanup(); });
 
-const OK_RESULT = {
-  at: "2026-11-26T12:00:00.000Z",
-  issuerOrigin: "https://pf.example",
-  doorOrigin: "https://door.example",
-  act: "object",
-  actSub: "agent-client-example",
-  tokenShown: "opaque-token-value-1",
-  calls: [
-    { tool: "tools/list", verdict: "allowed", reason: "served", tools: ["CountTool", "ListIndexTool"] },
-    { tool: "CountTool", verdict: "allowed", reason: "served" },
-    { tool: "ListIndexTool", verdict: "refused-by-policy", reason: "action denied by policy: ListIndexTool requires act.sub to be agent-b-example" },
-  ],
-  inconclusive: false,
-};
+const trace = (status, body) => ({
+  source: "real",
+  request: { method: "POST", url: "https://door.example/mcp", headers: { authorization: "Bearer <token, 375 characters, kept on the server>" }, body: { jsonrpc: "2.0", id: 1, method: "tools/call" } },
+  response: { status, headers: { "content-type": "application/json" }, body },
+  decisions: [{ id: "authenticated", label: "Workload token", outcome: "pass", basis: "inferred", evidence: "the gateway answered after the caller was known" }],
+  record: null
+});
+const step = (o = {}) => ({ index: 0, tool: "CountTool", method: "tools/call", tokenId: "t1", expected: "allowed", expectedText: "served", observed: "allowed", basis: "observed", http: 200, reason: "served", verdict: "matches", matches: true, note: null, trace: trace(200, { result: {} }), ...o });
+const token = (o = {}) => ({ id: "t1", scope: "openid index:list-example", request: { method: "POST", url: "https://pf.example/as/token.oauth2", authorization: "Basic <client credentials, kept on the server>", form: {} }, status: 200, ok: true, bearer: "[bearer redacted, 375 chars]", scopes: ["openid", "index:list-example"], actType: "object", actSub: "agent-client-example", mock: false, ...o });
+const result = (o = {}) => ({
+  runId: "real-1", at: "2026-11-29T12:00:00.000Z", label: "real", source: "real", case: "actsub", phase: "run",
+  verdict: "matches", matches: true, summary: "Matches what this case expects (read from the live door in this run: one observation).",
+  expected: "CountTool served and ListIndexTool refused", notes: [], issuerOrigin: "https://pf.example", doorOrigin: "https://door.example",
+  tokens: [token()], steps: [step()], partial: false, traceBasis: "Every decision in a real trace is observed or inferred.", act: "object", actSub: "agent-client-example", ...o
+});
+const holdResult = (o = {}) => result({
+  case: "hold", verdict: "held", matches: true, summary: "Held for a human, as this case expects: waiting for the owner's approval. The page never approves.",
+  expected: "SearchIndexTool held for a human", issuerOrigin: null, tokens: [],
+  steps: [step({ tool: "SearchIndexTool", tokenId: null, expected: "held", expectedText: "held for a human (pending_approval)", observed: "held", http: 403, reason: "HTTP 403 pending_approval", verdict: "held", trace: trace(403, { error: { code: -32600, data: { status: "pending_approval" } } }) })],
+  hold: { instructionId: "ins_000001", expiresAt: "2026-11-29T12:05:00.000Z", retryHeader: "X-Example-Approval-Id", policyIds: ["hold-policy-example:1"], reason: null, http: 403, canRetry: true },
+  ...o
+});
 
-describe("RealRunPanel", () => {
-  it("renders the verdicts with the REAL badge and the refused reason verbatim", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 200, json: async () => OK_RESULT })));
-    render(<RealRunPanel />);
-    expect(screen.getByTestId("real-badge")).toHaveTextContent("REAL");
-    fireEvent.click(screen.getByTestId("real-run-btn"));
-    await waitFor(() => expect(screen.getByTestId("real-result")).toBeInTheDocument());
-    expect(screen.getByTestId("real-call-ListIndexTool")).toHaveTextContent("refused-by-policy");
-    expect(screen.getByTestId("real-call-ListIndexTool")).toHaveTextContent("denied by policy: ListIndexTool requires act.sub to be agent-b-example");
-    expect(screen.getByTestId("real-call-CountTool")).toHaveTextContent("allowed");
-    expect(screen.getByTestId("real-token")).toHaveTextContent("opaque-token-value-1");
-    expect(screen.queryByTestId("real-inconclusive")).toBeNull();
+const CASE = (o = {}) => ({ id: "actsub", n: 3, title: "Agent act.sub gate", real: "real", label: "real", available: true, reason: null, ...o });
+const ok = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+function stubFetch(handler) {
+  const calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (path, opts) => {
+    calls.push({ path, method: (opts && opts.method) || "GET", body: opts && opts.body ? JSON.parse(opts.body) : undefined });
+    if (path === "/api/real/last") return ok({ result: null, byCase: {} });
+    return handler(path, calls[calls.length - 1]);
+  }));
+  return calls;
+}
+
+describe("RealRunPanel: what each case is", () => {
+  it("a simulated case says it stays on the mock engine in Real mode, gives the reason and has no run button", () => {
+    stubFetch(() => ok({}));
+    render(<RealRunPanel caseInfo={CASE({ id: "claims", n: 5, title: "Claims we protect", real: "simulated", available: false, reason: "Simulated: a custom claim needs a PingFederate claim mapping. Owner action: map it." })} />);
+    expect(screen.getByTestId("real-kind").textContent).toBe("Simulated");
+    expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/stays on the mock engine even though Mode is Real/);
+    expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/Owner action: map it/);
+    expect(screen.queryByTestId("real-run-btn")).toBeNull();
   });
 
-  it("shows the server's failure message on a non-200 and offers a retry", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 502, json: async () => ({ error: "real_run_failed", message: "PingFederate did not issue a token (HTTP 401): <redacted>" }) })));
-    render(<RealRunPanel />);
+  it("a real case that cannot run says which key is missing and has no run button", () => {
+    stubFetch(() => ok({}));
+    render(<RealRunPanel caseInfo={CASE({ available: false, reason: "Real scope case: missing: PF_SCOPE_ALT" })} />);
+    expect(screen.getByTestId("real-unavailable-reason").textContent).toMatch(/missing: PF_SCOPE_ALT/);
+    expect(screen.queryByTestId("real-run-btn")).toBeNull();
+  });
+
+  it("labels the three kinds: Real, Real (owner completes), Simulated", () => {
+    stubFetch(() => ok({}));
+    const { rerender } = render(<RealRunPanel caseInfo={CASE()} />);
+    expect(screen.getByTestId("real-kind").textContent).toBe("Real");
+    rerender(<RealRunPanel caseInfo={CASE({ id: "hold", n: 1, real: "owner-completes" })} />);
+    expect(screen.getByTestId("real-kind").textContent).toBe("Real (owner completes)");
+    expect(screen.getByTestId("real-run-btn").textContent).toMatch(/Mint the hold/);
+  });
+});
+
+describe("RealRunPanel: running a case", () => {
+  it("posts exactly {case}, then draws the verdict, the expected line, the redacted bearer label, the numbered frames and the real trace", async () => {
+    const calls = stubFetch(() => ok(result({ steps: [step({ tool: "tools/list", method: "tools/list", expected: "info", expectedText: "any answer (information only)", verdict: "info", matches: null, tools: ["CountTool", "ListIndexTool"] }), step({ index: 1 }), step({ index: 2, tool: "ListIndexTool", expected: "refused", expectedText: "refused by an AI policy", observed: "refused-by-policy", http: 400, reason: "action denied by policy" })] })));
+    render(<RealRunPanel caseInfo={CASE()} />);
+    expect(screen.getByTestId("real-empty")).toBeTruthy();
     fireEvent.click(screen.getByTestId("real-run-btn"));
-    await waitFor(() => expect(screen.getByTestId("real-error")).toHaveTextContent("PingFederate did not issue a token (HTTP 401): <redacted>"));
+    await waitFor(() => expect(screen.getByTestId("real-result")).toBeTruthy());
+    expect(calls.find((c) => c.path === "/api/real/run").body).toEqual({ case: "actsub" });
+    expect(screen.getByTestId("real-verdict-chip").textContent).toBe("MATCHES");
+    expect(screen.getByTestId("real-summary").textContent).toMatch(/^Matches what this case expects/);
+    expect(screen.getByTestId("real-expected").textContent).toBe("CountTool served and ListIndexTool refused");
+    expect(screen.getByTestId("real-bearer-t1").textContent).toBe("[bearer redacted, 375 chars]");
+    expect(screen.getByTestId("real-frames").querySelectorAll("li").length).toBe(3);
+    expect(screen.getByTestId("real-frame-1").textContent).toMatch(/tools\/list/);
+    expect(screen.getByTestId("real-frame-3").textContent).toMatch(/refused-by-policy, HTTP 400/);
+    expect(screen.getByTestId("real-frame-verdict-1").textContent).toBe("INFO");
+    const trace = screen.getByTestId("gateway-trace");
+    expect(within(trace).getByRole("heading", { level: 2 }).textContent).toBe("What the real door answered");
+    expect(within(trace).getByTestId("gateway-trace-basis").textContent).toMatch(/observed .* or inferred/);
+    expect(document.body.textContent).not.toMatch(/What the mock door did/);
+    expect(document.body.textContent).not.toMatch(/\bPASS(ED)?\b.*what this case expects/i);
+    // nothing on the page is a bearer value
+    expect(document.body.textContent).not.toMatch(/eyJ/);
+  });
+
+  it("shows the server's refusal (real_busy) as an alert and keeps no result", async () => {
+    stubFetch(() => ok({ error: "real_busy", message: "a real run is already in flight (the netguard hole is process-wide, so only one real run at a time)" }, 409));
+    render(<RealRunPanel caseInfo={CASE()} />);
+    fireEvent.click(screen.getByTestId("real-run-btn"));
+    await waitFor(() => expect(screen.getByTestId("real-error").textContent).toMatch(/real_busy: a real run is already in flight/));
+    expect(screen.queryByTestId("real-result")).toBeNull();
+    expect(screen.getByTestId("real-run-btn").disabled).toBe(false);
+  });
+
+  it("survives an unreachable server", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path) => { if (path === "/api/real/last") return ok({ result: null, byCase: {} }); throw new TypeError("Failed to fetch"); }));
+    render(<RealRunPanel caseInfo={CASE()} />);
+    fireEvent.click(screen.getByTestId("real-run-btn"));
+    await waitFor(() => expect(screen.getByTestId("real-error").textContent).toMatch(/not reachable/));
+  });
+
+  it("restores this workspace's last run from /api/real/last and clears it on Reset", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ok({ result: result(), byCase: { actsub: result() } })));
+    const { rerender } = render(<RealRunPanel caseInfo={CASE()} resetKey={0} />);
+    await waitFor(() => expect(screen.getByTestId("real-result")).toBeTruthy());
+    rerender(<RealRunPanel caseInfo={CASE()} resetKey={1} />);
+    await waitFor(() => expect(screen.queryByTestId("real-result")).toBeNull());
+  });
+
+  it("a late reply never lands after a Reset", async () => {
+    let release;
+    vi.stubGlobal("fetch", vi.fn((path) => (path === "/api/real/last" ? Promise.resolve(ok({ result: null, byCase: {} })) : new Promise((r) => { release = () => r(ok(result())); }))));
+    const { rerender } = render(<RealRunPanel caseInfo={CASE()} resetKey={0} />);
+    fireEvent.click(screen.getByTestId("real-run-btn"));
+    rerender(<RealRunPanel caseInfo={CASE()} resetKey={1} />);
+    release();
+    await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByTestId("real-result")).toBeNull();
   });
+});
 
-  it("shows the inconclusive note when the server flags the run", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 200, json: async () => ({ ...OK_RESULT, inconclusive: true }) })));
-    render(<RealRunPanel />);
+describe("RealResult: every verdict in plain words", () => {
+  const cases = [
+    ["matches", "MATCHES", "Matches what this case expects (one observation)."],
+    ["does_not_match", "DOES NOT MATCH", "Does NOT match what this case expects."],
+    ["fail_open", "FAIL-OPEN", "FAIL-OPEN: a call executed where a refusal or a hold was expected."],
+    ["held", "HELD", "Held for a human, as this case expects."],
+    ["token_error", "TOKEN ERROR", "Token error: no token, so no policy was exercised."],
+    ["unreadable", "UNREADABLE", "Unreadable: the door answered something this lab cannot read."]
+  ];
+  for (const [verdict, label, summary] of cases) {
+    it(`${verdict} reads ${label} and never a pass banner`, () => {
+      render(<RealResult result={result({ verdict, summary, matches: verdict === "matches" || verdict === "held", notes: ["a note the case needs"] })} />);
+      expect(screen.getByTestId("real-verdict-chip").textContent).toBe(label);
+      expect(screen.getByTestId("real-summary").textContent).toBe(summary);
+      expect(screen.getByTestId("real-notes").textContent).toMatch(/a note the case needs/);
+      expect(screen.getByTestId("real-verdict").textContent).not.toMatch(/\bpass(ed)?\b/i);
+    });
+  }
+
+  it("flags a partial run and a token error's request without a bearer", () => {
+    render(<RealResult result={result({ verdict: "token_error", partial: true, tokens: [token({ ok: false, status: 400, bearer: undefined, scopes: [], actSub: null, actType: null, error: "the client may not request the scope" })] })} />);
+    expect(screen.getByTestId("real-partial")).toBeTruthy();
+    expect(screen.getByTestId("real-token-t1").textContent).toMatch(/HTTP 400: the client may not request the scope/);
+    expect(screen.getByTestId("real-bearer-t1").textContent).toBe("none issued");
+  });
+});
+
+describe("RealResult: the hold", () => {
+  it("shows the 403, instruction id, expiry and retry header, tells the owner to approve on the phone or console, and says the page never approves", () => {
+    render(<RealResult result={holdResult()} />);
+    expect(screen.getByTestId("hold-http").textContent).toBe("HTTP 403 pending_approval");
+    expect(screen.getByTestId("hold-id").textContent).toBe("ins_000001");
+    expect(screen.getByTestId("hold-expires").textContent).not.toBe("not stated");
+    expect(screen.getByTestId("hold-header").textContent).toBe("X-Example-Approval-Id");
+    expect(screen.getByTestId("hold-instruction").textContent).toMatch(/Approve this on your phone or in the Privilege console/);
+    expect(screen.getByTestId("hold-instruction").textContent).toMatch(/This page never approves/);
+    expect(screen.queryByRole("button", { name: /approve$/i })).toBeNull();
+    expect(screen.getByTestId("retry-id").value).toBe("ins_000001");
+  });
+
+  it("Retry posts exactly {instructionId} to /api/real/hold/retry and draws the retry result", async () => {
+    const calls = stubFetch((path) => (path === "/api/real/hold/retry" ? ok(result({ case: "hold", phase: "retry", verdict: "matches", summary: "Matches what this case expects (the call was served after the approval).", hold: undefined, steps: [step({ tool: "SearchIndexTool", tokenId: null })], tokens: [], issuerOrigin: null })) : ok({}, 404)));
+    render(<RealResult result={holdResult()} onRetry={(id) => fetch("/api/real/hold/retry", { method: "POST", body: JSON.stringify({ instructionId: id }) })} />);
+    fireEvent.change(screen.getByTestId("retry-id"), { target: { value: "ins_000042" } });
+    fireEvent.click(screen.getByTestId("retry-btn"));
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/real/hold/retry")).toBe(true));
+    expect(calls.find((c) => c.path === "/api/real/hold/retry").body).toEqual({ instructionId: "ins_000042" });
+  });
+
+  it("the panel itself retries through /api/real/hold/retry and replaces the hold with the retry's result; a still-pending retry stays held", async () => {
+    let n = 0;
+    const calls = stubFetch((path) => {
+      if (path === "/api/real/run") return ok(holdResult());
+      n += 1;
+      return ok(n === 1
+        ? holdResult({ phase: "retry", summary: "Held for a human, as this case expects: still pending." })
+        : result({ case: "hold", phase: "retry", summary: "Matches what this case expects (served after the approval).", hold: undefined, tokens: [], issuerOrigin: null }));
+    });
+    render(<RealRunPanel caseInfo={CASE({ id: "hold", n: 1, real: "owner-completes" })} />);
     fireEvent.click(screen.getByTestId("real-run-btn"));
-    await waitFor(() => expect(screen.getByTestId("real-inconclusive")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("hold-id")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("retry-btn"));
+    await waitFor(() => expect(screen.getByTestId("real-phase")).toBeTruthy());
+    expect(screen.getByTestId("real-verdict-chip").textContent).toBe("HELD");
+    expect(screen.getByTestId("retry-btn")).toBeTruthy();   // still held: the box stays, no retry loop ran by itself
+    expect(calls.filter((c) => c.path === "/api/real/hold/retry").length).toBe(1);
+    fireEvent.click(screen.getByTestId("retry-btn"));
+    await waitFor(() => expect(screen.getByTestId("real-verdict-chip").textContent).toBe("MATCHES"));
+    expect(screen.queryByTestId("real-hold")).toBeNull();
+  });
+
+  it("a malformed approval id disables Retry and says what an id looks like", () => {
+    render(<RealResult result={holdResult()} onRetry={() => {}} />);
+    fireEvent.change(screen.getByTestId("retry-id"), { target: { value: "bad id/with space" } });
+    expect(screen.getByTestId("retry-btn").disabled).toBe(true);
+    expect(document.getElementById("retry-hint").textContent).toMatch(/1 to 64 letters, digits/);
+  });
+
+  it("without a known approval header there is no retry from the page, and the reason is shown", () => {
+    render(<RealResult result={holdResult({ hold: { ...holdResult().hold, retryHeader: null, canRetry: false } })} />);
+    expect(screen.queryByTestId("retry-btn")).toBeNull();
+    expect(screen.getByTestId("retry-unavailable").textContent).toMatch(/HOLD_RETRY_HEADER/);
+    expect(screen.getByTestId("hold-header").textContent).toMatch(/named none/);
+  });
+
+  it("a rejected hold says it is not held again and does not offer a retry", () => {
+    render(<RealResult result={result({ case: "hold", phase: "retry", verdict: "does_not_match", matches: false, rejected: true, summary: "Does NOT match what this case expects.", notes: ["A rejected hold is never re-held."], hold: undefined, tokens: [], issuerOrigin: null })} />);
+    expect(screen.getByTestId("real-rejected").textContent).toMatch(/not held again/);
+    expect(screen.getByTestId("real-phase").textContent).toMatch(/retry/);
+    expect(screen.queryByTestId("retry-btn")).toBeNull();
+  });
+});
+
+describe("long values", () => {
+  it("renders a very long tool name, scope and reason as text without breaking the markup", () => {
+    const long = "VeryLongName".repeat(30);
+    render(<RealResult result={result({ tokens: [token({ scope: long, actSub: long })], steps: [step({ reason: long, tool: "CountTool" })] })} />);
+    expect(screen.getByTestId("real-token-t1").textContent).toContain(long);
+    expect(screen.getByTestId("real-frame-1").textContent).toContain(long);
+  });
+
+  it("renders hostile text as text (never HTML)", () => {
+    render(<RealResult result={result({ summary: "<img src=x onerror=alert(1)>", notes: ["<script>alert(1)</script>"] })} />);
+    expect(document.querySelector("img[src='x']")).toBeNull();
+    expect(screen.getByTestId("real-summary").textContent).toBe("<img src=x onerror=alert(1)>");
   });
 });
