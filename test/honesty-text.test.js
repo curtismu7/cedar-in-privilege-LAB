@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CASES, SCENARIOS, EVIDENCE } from "../server/src/scenarios.js";
+import { CASES, SCENARIOS, EVIDENCE, MOCK_NOTE } from "../server/src/scenarios.js";
 import { GUIDE, IS_IS_NOT, LABELS } from "../server/src/guide.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -134,7 +134,7 @@ test("every statement in the guide and the IS / IS NOT panel has a label, and th
 
 test("the evidence card is the act.sub record, names the scope and hold observations as not on it, and lists the hold and scope cases as not measured here", () => {
   assert.match(EVIDENCE.setup, /This card is the act\.sub case's record \(case 3\)\. The scope case was seen once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27, approve-and-retry once\); neither is shown on this card, and the mock runs of the hold and scope cases are simulated/);
-  assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: they are simulated here/.test(t)));
+  assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated/.test(t)));
   assert.ok(EVIDENCE.notMeasured.some((t) => /second real agent/.test(t)));
   assert.match(EVIDENCE.wire, /HTTP status of a real policy refusal was not tested/);
 });
@@ -247,4 +247,23 @@ test("W1: the scope and hold cases do not say the observation is untested (it wa
   const UNTESTED = /scope reaches the policy was not tested|scope reaches the policy was not tested there|whether its scope reaches the policy was not tested/i;
   for (const f of ["README.md", "docs/talk-track.md", "content-pack.json", "video/captions.md", "server/src/scenarios.js", "server/src/guide.js"]) assert.doesNotMatch(read(f), UNTESTED, f);
   for (const f of ["README.md", "docs/talk-track.md", "video/captions.md"]) assert.match(read(f), /scope reaching the policy was seen once on the previous tenant|scope reaches the policy was seen once|scope reaching the policy was observed once|scope reaches the policy \(one run/i, f);
+});
+
+// L3 (2026-11-29): the Measured tab's not-measured list still said the hold and scope cases "are simulated here" although they now have Real
+// counterparts, and the mock note called the step-up factor "measured", against the one honest statement. The Measured tab text is pinned here.
+test("L3: the Measured tab says the hold and scope MOCK runs stay simulated, names their Real counterparts and dated observations, and never calls the step-up measured", () => {
+  const line = EVIDENCE.notMeasured.find((t) => /hold-for-a-human and token-scope cases of this lab/.test(t));
+  assert.ok(line, "the hold/scope line exists");
+  assert.doesNotMatch(line, /are simulated here/);
+  assert.match(line, /their MOCK runs here stay simulated/);
+  assert.match(line, /Real counterpart/);
+  assert.match(line, /scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\)/);
+  assert.match(line, /a real hold's HTTP 403 pending_approval on another door \(2026-11-25 to 27, approve-and-retry seen once\)/);
+  assert.match(line, /nothing on this card is about them/);
+  assert.ok(MOCK_NOTE.includes(SHORT_HONEST), "the mock note carries the one honest statement");
+  assert.doesNotMatch(MOCK_NOTE, /step-up factor itself is measured|factor itself is measured/);
+  assert.match(MOCK_NOTE, /PingID step-up \(case 4\) is a mock gate/);
+  assert.match(MOCK_NOTE, /simulated here/);
+  assert.match(MOCK_NOTE, /not tested/);
+  for (const t of EVIDENCE.notMeasured) assert.doesNotMatch(t, /\bare simulated here\b/, t);
 });

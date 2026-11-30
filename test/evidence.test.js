@@ -34,7 +34,7 @@ test("notMeasured lists each of the five NOT-measured items of the measured run,
   for (const [name, re] of NOT_MEASURED_KEYWORDS) {
     assert.equal(EVIDENCE.notMeasured.filter((t) => re.test(t)).length, 1, `notMeasured has exactly one item for: ${name}`);
   }
-  assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: they are simulated here/.test(t)));
+  assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated/.test(t)));
   assert.equal(EVIDENCE.notMeasured.length, 6);
 });
 

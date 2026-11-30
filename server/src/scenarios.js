@@ -297,7 +297,7 @@ export const SCENARIOS = scenariosForPack(DEFAULT_PACK);
 export const CASE_IDS = CASES.map((c) => c.id);
 
 export const MOCK_NOTE =
-  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Every mock run is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step: the step-up factor itself is measured (2026-11-18 enrolment + sign-in chain), the composition with a real Privilege hold is not.";
+  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Every mock run is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step and is simulated here: a real PingID enrolment and sign-in chain was recorded once on 2026-11-18, outside this lab and not re-run here, and its composition with a real Privilege hold is not tested.";
 
 // Static evidence for the act.sub case. It is NOT produced by a mock run and is shown apart from them, labelled with its date.
 export const EVIDENCE = {
@@ -325,7 +325,7 @@ export const EVIDENCE = {
     "The no-token wording on the real door.",
     "A Candidate policy not being enforced: console documentation, not re-run.",
     "Whether the real door matches act.sub exactly, by substring or by set membership: only a policy naming a different value was refused, so 'agent-client' against 'agent-client-example' was never tried.",
-    "The hold-for-a-human and token-scope cases of this lab: they are simulated here, and nothing on this card is about them (their one-off real observations, scope on 2026-10-27 and a real hold on 2026-11-25 to 27, are not re-run or shown here)."
+    "The hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated, and nothing on this card is about them. Each now has a Real counterpart (owner-gated), and their one-off real observations are dated, not re-run or shown here: scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval on another door (2026-11-25 to 27, approve-and-retry seen once)."
   ],
   alsoTrue: [
     "UNVERIFIED, not tested here: the act.sub template's rule is a .contains() test on the claim, not a pattern. The mock compares exactly (an equal string or a list member).",

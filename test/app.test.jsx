@@ -468,7 +468,7 @@ describe("Evidence", () => {
     expect(rows[2].textContent).toMatch(/refused: action denied by policy: ListIndexTool requires act\.sub to be agent-b-example/);
     expect(screen.getByTestId("not-measured").textContent).toMatch(/second real agent/);
     expect(screen.getByTestId("not-measured").textContent).toMatch(/TEXT "\{\}"/);
-    expect(screen.getByTestId("not-measured").textContent).toMatch(/hold-for-a-human and token-scope cases of this lab: they are simulated here/);
+    expect(screen.getByTestId("not-measured").textContent).toMatch(/hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated/);
     expect(screen.getByTestId("also-true").textContent).toMatch(/not a pattern/);
     expect(screen.getByTestId("evidence-cedar").textContent).toBe(EVIDENCE.cedar);
   });
