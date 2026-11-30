@@ -43,19 +43,19 @@ export const CASES = [
     id: "hold", n: 1, title: "Hold for a human", action: ACTION_UNATTENDED, basis: "simulated",
     summary: "A forbid on mcp:InvokeUnattended with an unless approval_count >= 1 holds the call until a person approves it. The agent retries and the call goes through.",
     source: "console text: the shape is the live HITL policy copy recorded in the full demo app's notes (read from a console on 2026-10-22, not re-run here). SIMULATED in this lab.",
-    real: "Its real counterpart runs on the Privilege AI Policies page of the full demo app (a real door, real tool calls, a real approval in the Privilege console). Not run here."
+    real: "Real mode (owner-gated: a hold door and an agent key in .env) runs its first step on a live door: one call that mints a hold, answered HTTP 403 pending_approval with an instruction id, an expiry and the retry header. A held call answered that way on real doors in the owner's runs of 2026-11-25 to 2026-11-27. The owner approves on their phone or in the console, never this page; the page only retries with the approval id. Mock runs stay simulated. The longer walk-through is the Privilege AI Policies page of the full demo app."
   },
   {
     id: "scope", n: 2, title: "Token-scope gate", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid unless context.token.scopes.contains(\"<scope>\") refuses a token without the scope and lets one with it through.",
-    source: "console text: the shape is the live scope policy copy and the console template \"Restrict a tool to tokens carrying a scope\", recorded in the full demo app's notes (not re-run here). For a PingFederate token, whether its scope reaches context.token.scopes was not tested there (UNVERIFIED). SIMULATED in this lab.",
-    real: "Its real counterpart runs on the PingFederate Token Demo page of the full demo app (a token sent with and without the scope). Not run here."
+    source: "console text: the shape is the live scope policy copy and the console template \"Restrict a tool to tokens carrying a scope\", recorded in the full demo app's notes (not re-run here). For a PingFederate token, its scope does reach context.token.scopes: measured 2026-10-27 on a real door of the previous tenant (one run), not re-run here or on the current tenant. SIMULATED in this lab.",
+    real: "Real mode (owner-gated: PF_SCOPE_ALT in .env, and an Active scope policy on the door) runs it on a live door: a token without the scope and a token with it, against one read-only tool, each token request carrying resource=. Mock runs stay simulated. The longer walk-through is the PingFederate Token Demo page of the full demo app."
   },
   {
     id: "actsub", n: 3, title: "Agent act.sub gate", action: ACTION_INVOKE, basis: "measured once",
     summary: "The measured case. Two tools, one act.sub policy each: the tool whose policy names this agent is allowed, the tool whose policy names a different value is refused.",
     source: "measured: one real agent on a real tenant, 2026-11-16 (the Measured card below). The Cedar lines around the contains(...) test are UNVERIFIED. The extra Candidate scenario is simulated.",
-    real: "Its real counterpart is the read-only probe this lab can now run from the page in owner-gated Real mode (one token, tools/list, CountTool, ListIndexTool), which reproduced the measured table on 2026-11-16. Not run in Mock."
+    real: "Its real counterpart is the read-only run this lab does from the page in owner-gated Real mode (one token, tools/list, CountTool, ListIndexTool), the shape that reproduced the measured table on 2026-11-16. The current tenant's door and policies have to be re-checked by that run. Not run in Mock."
   },
   {
     id: "stepup", n: 4, title: "Approver PingID step-up", action: ACTION_UNATTENDED, basis: "simulated (approval leg measured separately)",
@@ -85,7 +85,7 @@ export const CASES = [
     id: "block", n: 8, title: "Block a tool outright", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid with no unless clause: the tool is refused for every token, whatever it carries, while other tools on the same door are served. The kill switch for one tool.",
     source: "UNVERIFIED: the forbid line is the same as the other shapes; a policy with no unless clause was not run here or on a real door.",
-    real: "Not run for real here."
+    real: "Real mode (owner-gated: BLOCK_TOOL in .env, and an Active block policy on the door) runs a blocked tool and a control tool on a live door. The reply wording of a block was not captured before. Mock runs stay simulated."
   },
   {
     id: "layered", n: 9, title: "Layered policies", action: ACTION_INVOKE, basis: "simulated",
@@ -332,7 +332,7 @@ export const EVIDENCE = {
     "UNVERIFIED, per the Privilege console documentation and not re-run here: a Candidate policy is not enforced, only Active is."
   ],
   command: "npm run real",
-  commandNote: "Real is owner-gated in this lab: with a valid local .env (the same five values cedar-act-sub-LAB's probe reads) the page runs the same read-only probe — it mints a client-credentials token and calls tools/list, CountTool and ListIndexTool; it never creates or deletes policies. Without a .env this server never calls out. The probe shape was run against a real PingFederate and door on 2026-11-16 in three states (no policy, two Active policies, policies deleted) and reproduced the three rows of the table above. To see hold and scope policies on a live door, use the Privilege AI Policies and PingFederate Token Demo pages of the full demo app.",
+  commandNote: "Real is owner-gated in this lab: with a valid local .env (the five values cedar-act-sub-LAB's probe reads, plus optional keys for the scope, block and hold cases) the page runs read-only calls on the live door: for act.sub it mints a client-credentials token and calls tools/list, CountTool and ListIndexTool; it never creates or deletes policies. Without a .env this server never calls out. The act.sub probe shape was run against a real PingFederate and door on 2026-11-16 in three states (no policy, two Active policies, policies deleted) and reproduced the three rows of the table above. A Real run on the current tenant is a new observation, shown as matches or does not match what its case expects. The step-up, claims, user, group and layered cases stay simulated.",
   stepUp: {
     label: "Measured: PingID enrolment + step-up 2026-11-18",
     setup: "A real PingOne environment with the Multi_Factor sign-on policy (PINGID_AUTHENTICATION action) assigned to an application. Two persona users, each enrolled at sign-in: password accepted, then the Welcome-to-PingID screen with a QR code and a manual pairing key; both devices read back PINGID_MOBILE / ACTIVE by API (worker token, p1:read:device). The ids here are examples.",

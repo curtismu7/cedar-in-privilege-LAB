@@ -146,7 +146,8 @@ describe("the page", () => {
     expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/console text/);
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/SIMULATED/);
-    expect(screen.getByTestId("case-source-scope").textContent).toMatch(/UNVERIFIED/);
+    expect(screen.getByTestId("case-source-scope").textContent).toMatch(/2026-10-27/);
+    expect(screen.getByTestId("case-source-scope").textContent).toMatch(/SIMULATED/);
     expect(screen.getByTestId("case-source-actsub").textContent).toMatch(/measured: one real agent/);
     expect(screen.getByTestId("case-real-hold").textContent).toMatch(/Privilege AI Policies page of the full demo app/);
     expect(screen.getByTestId("case-real-scope").textContent).toMatch(/PingFederate Token Demo page of the full demo app/);
@@ -174,7 +175,7 @@ describe("the page", () => {
     await pick("Hold: no approval yet");
     await ran();
     expect(screen.getByTestId("verdict-0").textContent).toBe("HELD");
-    expect(screen.getByTestId("reason-0").textContent).toMatch(/^HTTP 202 held for a human: SearchIndexTool needs a human approval \(approval id approval-example-1, approver approver-example\) \(simulated reply/);
+    expect(screen.getByTestId("reason-0").textContent).toMatch(/^HTTP 403 held for a human: SearchIndexTool needs a human approval \(approval id approval-example-1, approver approver-example\) \(simulated reply/);
     expect(screen.getByTestId("cedar-cedar-hold-search").textContent).toContain('action == Action::"mcp:InvokeUnattended"');
     expect(screen.getByTestId("cedar-cedar-hold-search").textContent).toContain("unless { context has approval_count && context.approval_count >= 1 };");
     const panel = screen.getByTestId("gateway-trace");

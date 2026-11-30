@@ -93,7 +93,8 @@ test("the hold and scope cases are simulated end to end: basis, case source and 
     assert.match(c.source, /SIMULATED/);
     assert.match(c.source, /not re-run here/);
     assert.match(c.real, /full demo app/);
-    assert.match(c.real, /Not run here/);
+    assert.match(c.real, /Real mode \(owner-gated/);
+    assert.match(c.real, /Mock runs stay simulated/);
     assert.doesNotMatch(JSON.stringify(c), AFFIRMS_MEASURED, `${id} case text`);
     for (const s of SCENARIOS.filter((x) => x.case === id)) {
       assert.equal(s.basis, "simulated", s.id);
@@ -105,14 +106,21 @@ test("the hold and scope cases are simulated end to end: basis, case source and 
   assert.match(act.source, /UNVERIFIED/);
 });
 
-test("the scope case admits that a PingFederate token's scope reaching the policy was not tested", () => {
-  assert.match(CASES.find((c) => c.id === "scope").source, /whether its scope reaches context\.token\.scopes was not tested there \(UNVERIFIED\)/);
+// 2026-11-29: the old line said whether a PingFederate token's scope reaches context.token.scopes was not tested. It was: one run on the previous
+// tenant, 2026-10-27 (the full demo app's notes, part I of the PingFederate token guide). The mock run of the case stays simulated.
+test("the scope case states the one dated observation that a PingFederate token's scope reaches the policy, on the previous tenant, and that the mock stays simulated", () => {
+  const c = CASES.find((x) => x.id === "scope");
+  assert.match(c.source, /its scope does reach context\.token\.scopes: measured 2026-10-27 on a real door of the previous tenant \(one run\), not re-run here or on the current tenant/);
+  assert.match(c.source, /SIMULATED in this lab/);
+  assert.equal(c.basis, "simulated");
 });
 
-test("the hold's reply and the unattended action are labelled UNVERIFIED wherever the page describes them", () => {
+test("the hold's mock reply is HTTP 403 pending_approval and labelled simulated; the unattended action stays UNVERIFIED", () => {
   assert.match(SCENARIOS.find((s) => s.id === "hold-1-held").what, /how the real gateway tells an unattended call apart was not measured, UNVERIFIED/);
   const cedar = read("server/src/cedar.js");
-  assert.match(cedar, /simulated reply: the status and body of a real hold were not captured here, UNVERIFIED/);
+  assert.match(cedar, /simulated reply: the status is the one a real hold answered with on another door, 403 pending_approval; the body is this lab's own shape, UNVERIFIED for this door/);
+  assert.doesNotMatch(cedar, /HTTP 202|http: 202/, "the mock hold is not HTTP 202: a real hold answered 403");
+  for (const f of ["README.md", "docs/talk-track.md", "video/captions.md"]) assert.doesNotMatch(read(f), /HTTP 202/, f);
 });
 
 test("every statement in the guide and the IS / IS NOT panel has a label, and the measured ones are the ones with a measured source", () => {
@@ -146,11 +154,13 @@ test("the page says plainly the evaluator is not a Cedar engine and decides noth
   assert.match(shown("server/src/scenarios.js"), /decides nothing real/);
 });
 
-test("Real is described as owner-gated with a .env, the probe's read-only shape, and the hold/scope live counterparts, in plain text", () => {
+test("Real is described as owner-gated with a .env, which cases are real, and which stay simulated, in plain text", () => {
   const idx = shown("server/src/index.js");
   assert.match(idx, /Real is owner-gated/);
-  assert.match(idx, /the server never calls out without it/);
-  assert.match(idx, /Privilege AI Policies and PingFederate Token Demo pages of the full demo app/);
+  assert.match(idx, /The server never calls out without it/);
+  assert.match(idx, /act\.sub, scope and block cases, and the first step of the hold case/);
+  assert.match(idx, /the page never does/);
+  assert.match(idx, /step-up, claims, user, group and layered cases stay simulated/);
   assert.match(shown("README.md"), /Real is owner-gated/);
   assert.match(shown("README.md"), /netguard hole scoped to exactly the two/);
   assert.match(shown("docs/talk-track.md"), /Real runs the same read-only probe/);
