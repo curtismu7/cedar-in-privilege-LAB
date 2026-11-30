@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const json = (p) => JSON.parse(readFileSync(join(root, p), "utf8"));
 const pack = json("content-pack.json");
 const shelf = json("docs/shelf-entry.json");
-const TAGS = ["pingone-privilege", "pingfederate", "agent-identity", "authorization-policy", "simulated"];
+const TAGS = ["pingone-privilege", "pingfederate", "agent-identity", "authorization-policy", "cedar", "human-in-the-loop", "step-up", "pingid", "simulated"];
 
 test("content pack: schema, ids unique, cards point at real terms and stories, http(s) sources", () => {
   assert.equal(pack.schema, "demo-content-pack/1");
