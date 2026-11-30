@@ -38,7 +38,7 @@ const REAL_REASON = "Real is owner-gated: with a valid local .env the page runs 
 const j = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
 // `fail`: (path) => undefined | "reject" | { status, html: true }
-function mockFetch({ fail = () => undefined } = {}) {
+function mockFetch({ fail = () => undefined, source = "mock" } = {}) {
   const calls = [];
   global.fetch = (path, opts) => {
     const method = (opts && opts.method) || "GET";
@@ -47,7 +47,7 @@ function mockFetch({ fail = () => undefined } = {}) {
     if (f === "reject") return Promise.reject(new TypeError("Failed to fetch"));
     if (f && f.html) return Promise.resolve({ ok: false, status: f.status, json: () => Promise.reject(new SyntaxError("<html")) });
     if (path.startsWith("/api/catalog")) return j(catalog(new URL(path, "http://x").searchParams.get("pack") || "airlines"));
-    if (path === "/api/info") return j({ source: "mock", realAvailable: false, realReason: REAL_REASON });
+    if (path === "/api/info") return j({ source, realAvailable: source === "real", realReason: REAL_REASON });
     if (path === "/api/run") return j(runScenario(SCENARIOS.find((s) => s.id === JSON.parse(opts.body).scenario)));
     if (path === "/api/agent/ask") {
       const b = JSON.parse(opts.body);
@@ -73,16 +73,65 @@ const pick = async (name) => {
 const ran = () => waitFor(() => expect(screen.getByTestId("run-calls")).toBeTruthy(), { timeout: 8000 });
 
 describe("the page", () => {
-  it("renders the simulation banner first, saying what is simulated, that the door is not a Cedar engine and that only act.sub was measured", async () => {
+  beforeEach(() => { try { sessionStorage.clear(); } catch { /* none */ } });
+
+  it("opens on a modal that says MOCK, in one short line, and closes on Got it without coming back this session", async () => {
     mockFetch();
+    sessionStorage.clear();
+    const { unmount } = render(<App />);
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal.textContent).toMatch(/MOCK/);
+    expect(modal.textContent).toMatch(/simulated/i);
+    expect(modal.textContent).toMatch(/not a Cedar engine/);
+    expect(document.querySelector(".banner")).toBeNull();
+    expect(screen.queryByTestId("sim-banner")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Simulation —/);
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    unmount();
     render(<App />);
-    const banner = await screen.findByTestId("sim-banner");
-    expect(banner.textContent).toMatch(/simulated/i);
-    expect(banner.textContent).toMatch(/not a Cedar engine/);
-    expect(banner.textContent).toMatch(/FIVE Cedar rule shapes/);
-    expect(banner.textContent).toMatch(/Only the act\.sub case has a result measured on a real tenant/);
-    expect(banner.textContent).toMatch(/every other case is simulated/);
-    expect(banner.compareDocumentPosition(screen.getByTestId("intro")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByTestId("intro");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+
+  it("the modal says REAL, that only the act.sub probe is real (on the button) and that every other case stays simulated, when the lab runs in Real", async () => {
+    mockFetch({ source: "real" });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
+    const text = screen.getByTestId("mode-modal").textContent;
+    expect(text).toMatch(/REAL/);
+    expect(text).toMatch(/Only the act\.sub probe is real, and only when you press Run the real probe/);
+    expect(text).toMatch(/every other case is still simulated/);
+    expect(text).not.toMatch(/hold and scope/i);
+    const hint = screen.getByTestId("real-on-hint").textContent;
+    expect(hint).toMatch(/only the act\.sub probe is real, and only when you press Run the real probe/);
+    expect(hint).toMatch(/Every other case is still simulated/);
+    expect(hint).not.toMatch(/hold and scope/i);
+  });
+
+  it("shows no modal until /api/info has answered, so a Real lab never flashes MOCK, and none when it fails", async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    mockFetch({ source: "real" });
+    const inner = global.fetch;
+    global.fetch = (path, opts) => (path === "/api/info" ? gate.then(() => inner(path, opts)) : inner(path, opts));
+    // Every mode the dialog ever shows, so an intermediate MOCK commit before /api/info is applied cannot slip by.
+    const seen = [];
+    const watch = new MutationObserver(() => { const el = document.querySelector('[data-testid="mode-modal"]'); if (el) seen.push(el.dataset.mode); });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-mode"] });
+    render(<App />);
+    await screen.findByTestId("intro");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    release();
+    await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
+    watch.disconnect();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain("mock");
+    cleanup();
+    mockFetch({ fail: (path) => (path === "/api/info" ? "reject" : undefined) });
+    render(<App />);
+    await screen.findByTestId("load-error");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
   it("renders the shared TopMenu in the header, with mode, theme, presenter and Reset", async () => {
@@ -278,6 +327,8 @@ describe("the page", () => {
   it("the page tabs follow the tab pattern: arrow keys move, only the selected tab is in the Tab order, every tab names its panel and every panel its tab", async () => {
     mockFetch();
     render(<App />);
+    // The mode modal owns the keyboard while it is up (no key reaches the tabs behind it), so a person closes it first.
+    fireEvent.click(await screen.findByTestId("mode-modal-ok"));
     const list = await screen.findByRole("tablist", { name: "Sections" });
     const tabs = within(list).getAllByRole("tab");
     expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1]);
@@ -353,14 +404,14 @@ describe("the page", () => {
     expect(calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 
-  it("presenter mode shows the talk-track line and keeps the simulation banner", async () => {
+  it("presenter mode shows the talk-track line and the mode modal stays on the page", async () => {
     mockFetch();
     render(<App />);
     fireEvent.click(await screen.findByTestId("presenter"));
     expect(screen.getByTestId("presenter-say").textContent).toMatch(/Start with case 1/);
     await pick("Two policies, same token");
     expect(screen.getByTestId("presenter-say").textContent).toMatch(/names a different value the call is refused/);
-    expect(screen.getByTestId("sim-banner")).toBeTruthy();
+    expect(screen.getByTestId("mode-modal")).toBeTruthy();
   });
 
   it("the measured card is separate from the runs, labelled with its date, and says it covers act.sub only", async () => {

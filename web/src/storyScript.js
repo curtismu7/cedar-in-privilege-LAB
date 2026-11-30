@@ -9,7 +9,6 @@
 // This lab has no Real mode: every step is Mock wording, every run simulated. The measured card is static content, not a run.
 
 const INTRO = '[data-testid=intro]';
-const BANNER = '[data-testid=sim-banner]';
 const SCEN = (id) => `[data-testid=scenario-${id}]`;
 // A run's result is drawn in the Agent run tab's evidence column; its hop count ("nothing run yet" / "8 of 8 hops") is always on the page, so a bubble
 // that points at it is never left waiting for a run that cannot happen.
@@ -25,9 +24,6 @@ const ASK_CALLS = '[data-testid=ask-calls]';
 
 const RAW_STEPS = [
   { key: 'opening', type: 'slide', trigger: 'load' },
-
-  // ---- banner: what is simulated
-  { key: 'banner', type: 'bubble', trigger: 'load', target: BANNER, prefer: 'below' },
 
   // ---- The press prompt belongs to the step BEFORE the run it starts (the pattern of the A2A lab). A step with prompt.press shows its bubble, says "press the
   // highlighted button" to a viewer, and when Play for me's hold ends the engine presses that button; the NEXT step is run-done, so the engine waits for
@@ -87,8 +83,8 @@ const RAW_STEPS = [
 ];
 
 // Every bubble whose target lives in the Agent run tab opens that tab first (a viewer on the Tour, or on an old #flow link, would otherwise see a
-// bubble pointing at nothing); the banner is above every tab, and the Set up / Is / Measured bubbles name their own tab.
-export const STEPS = RAW_STEPS.map((s) => (s.type === 'bubble' && !s.tab && s.target !== BANNER ? { ...s, tab: 'agent' } : s));
+// bubble pointing at nothing); the Set up / Is / Measured bubbles name their own tab.
+export const STEPS = RAW_STEPS.map((s) => (s.type === 'bubble' && !s.tab ? { ...s, tab: 'agent' } : s));
 
 // Bubbles only Story has (no video exists yet): none. Wording only a video would use: none.
 export const STORY_ONLY = [];

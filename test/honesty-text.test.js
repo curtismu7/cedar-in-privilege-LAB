@@ -138,12 +138,36 @@ test("the shelf entry and the pack cards do not say a different agent was refuse
   assert.match(shelf.description, /one agent, one run/);
 });
 
-test("the page says plainly the evaluator is not a Cedar engine and decides nothing real, in the banner, the help, the pack and the README", () => {
-  for (const file of ["web/src/Banner.jsx", "web/src/helpContent.js", "README.md", "server/src/scenarios.js", "content-pack.json"]) {
+// The two lines of the mode modal, read from App.jsx's MODE_LINES (the file is JSX: it cannot be imported here).
+const modeLine = (which) => {
+  const m = shown("web/src/App.jsx").match(new RegExp(`MODE_LINES = \\{[\\s\\S]*?\\b${which}: "([^"]*)"`));
+  assert.ok(m, `MODE_LINES.${which} not found in web/src/App.jsx`);
+  return m[1];
+};
+
+test("the page says plainly the evaluator is not a Cedar engine and decides nothing real, in the mode modal, the help, the pack and the README", () => {
+  for (const file of ["web/src/helpContent.js", "README.md", "server/src/scenarios.js", "content-pack.json"]) {
     assert.match(shown(file), /not a Cedar engine/, file);
   }
-  assert.match(shown("web/src/Banner.jsx"), /decides nothing real/);
   assert.match(shown("server/src/scenarios.js"), /decides nothing real/);
+  // In Mock the modal line itself says it, and that everything is simulated; in Real it still says it for the cases that stay simulated.
+  const mock = modeLine("mock");
+  assert.match(mock, /Everything on this page is simulated/);
+  assert.match(mock, /a mock token and a mock door/);
+  assert.match(mock, /not a Cedar engine/);
+  assert.match(mock, /decides nothing real/);
+});
+
+test("the Real line of the mode modal says only the act.sub probe is real, only on the button, and that every other case is still simulated", () => {
+  const real = modeLine("real");
+  assert.match(real, /Only the act\.sub probe is real/);
+  assert.match(real, /only when you press Run the real probe/);
+  assert.match(real, /every other case is still simulated/);
+  assert.match(real, /not a Cedar engine/);
+  assert.match(real, /decides nothing real/);
+  // The panel's own button and wording are what the line names.
+  assert.match(shown("web/src/RealRunPanel.jsx"), /Run the real probe/);
+  assert.match(shown("web/src/RealRunPanel.jsx"), /the only one of this lab's cases with a real counterpart/);
 });
 
 test("Real is described as owner-gated with a .env, the probe's read-only shape, and the hold/scope live counterparts, in plain text", () => {

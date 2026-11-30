@@ -11,7 +11,7 @@ column on the left, evidence column (Sequence, Movie reel, Topology, Tokens) on 
 ## What is where (inventory: nothing is dropped)
 | Today (Tour tab, one long page) | After |
 |---|---|
-| Simulation banner | unchanged, first element of every tab |
+| Simulation banner | replaced by the Real-or-mock modal (shared mode-modal); no banner element on any tab |
 | Intro card (what Cedar is, links to cedarpolicy.com and the policy reference) | Agent run: short intro card (same testids `intro`, `cedar-link-*`); the full paragraph stays on the Tour tab |
 | Case dropdown, Story setting, scenario buttons, "about this scenario" (ScenarioPicker) | Agent run: the use-case bar above the two columns (lab chrome, per the guide). A scenario button still **runs that scenario** (POST /api/run), same ids `scenario-<id>`, `case-select`, `pack-select` |
 | Ask the agent (prompt, conversation, Approve + step-up, policies, API calls, mock token) | prompt, conversation and the approval card (with step-up factor / code) live in the **agent column** (composer, turns, turn `extra`); the policies on the door (Cedar text), API calls (LabTrace) and mock token live under the evidence views (`children`) |
