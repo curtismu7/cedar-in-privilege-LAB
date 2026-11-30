@@ -31,7 +31,6 @@ SHOTS = Path(os.environ["REHEARSE_SHOTS"]) if os.environ.get("REHEARSE_SHOTS") e
 #   "ask-approve-btn" the approver's button
 WALK = [
     ("opening", "slide", None),
-    ("banner", "bubble", None),
     ("hold_intro", "bubble", "scenario:hold-1-held"), ("hold_run_held", "bubble", "scenario:hold-2-approve"), ("hold_run_approved", "bubble", None),
     ("scope_intro", "bubble", "scenario:scope-1-without"), ("scope_run_without", "bubble", "scenario:scope-2-with"), ("scope_run_with", "bubble", None),
     ("actsub_intro", "bubble", "scenario:actsub-2-gate"), ("actsub_run_gate", "bubble", "scenario:actsub-3-candidate"), ("candidate", "bubble", "scenario:actsub-1-baseline"),
@@ -69,6 +68,8 @@ with sync_playwright() as p:
     ctx = browser.new_context(viewport={"width": _prof["width"], "height": _prof["height"]},
                               **({"record_video_dir": str(WORK / "pw-video"), "record_video_size": {"width": _prof["width"], "height": _prof["height"]}} if not REHEARSE else {}))
     ctx.add_init_script("window.__pillText = " + json.dumps("SAMPLE: simulated runs, not a live tenant") + ";")
+    # The Real-or-mock modal would cover the page and intercept clicks once /api/info answers: pre-dismiss it (the seen flags for storageKey "cip-mode", as shared/story/tools/walk.py does), so the recording is unchanged.
+    ctx.add_init_script("try { sessionStorage.setItem('cip-mode-seen-mock', '1'); sessionStorage.setItem('cip-mode-seen-real', '1'); } catch (e) {}")
     page = ctx.new_page()
     t_page = time.time()      # the recording starts here; the opening slide shows a few seconds later (rule 29: the first frame must be the title)
     errors = []

@@ -42,16 +42,6 @@ Every run on this page is simulated; the mock door evaluates five rule shapes an
 
 ---
 
-# Step: banner
-
-## Title
-What is simulated here
-
-## Text
-The runs use a mock token and a mock door. The door evaluates five rule shapes; it is not a Cedar engine and it decides nothing real. Measured on a real tenant: act.sub (2026-11-16, one agent, one run). Scope was seen once on the previous tenant (2026-10-27, not re-run on the current tenant) and a real hold answered HTTP 403 pending_approval on another door (2026-11-25 to 27). Everything else is simulated or console text.
-
----
-
 # Step: hold_intro
 
 ## Title
@@ -378,7 +368,7 @@ Cedar is a per-call rule engine that can narrow, with three actions. Console tex
 The measured card
 
 ## Text
-This part is not a mock run: it is what happened on a real tenant on 2026-11-16, for the act.sub case only. In one run the first poll, about 7 seconds after the policies were created, already showed the refusal. One observation, not a measured propagation time. Read the "Not measured" list below it.
+This card is not a mock run: it is the act.sub record from a real tenant on 2026-11-16. In one run the first poll, about 7 seconds after the policies were created, already showed the refusal. One observation, not a measured propagation time. Measured on a real tenant: act.sub (2026-11-16, one agent, one run). Scope was seen once on the previous tenant (2026-10-27, not re-run on the current tenant) and a real hold answered HTTP 403 pending_approval on another door (2026-11-25 to 27). Everything else is simulated or console text. Read the "Not measured" list below it.
 
 ---
 

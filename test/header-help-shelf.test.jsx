@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +18,8 @@ beforeAll(() => {
   if (!HTMLElement.prototype.hasPointerCapture) HTMLElement.prototype.hasPointerCapture = () => false;
   if (!HTMLElement.prototype.releasePointerCapture) HTMLElement.prototype.releasePointerCapture = () => {};
 });
+// The mode modal owns the keyboard while it is open (Escape closes it, not the dialog behind it), so these tests start with it already dismissed.
+beforeEach(() => { try { sessionStorage.setItem("cip-mode-seen-mock", "1"); } catch { /* none */ } });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const pkgVersion = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).version;
@@ -117,9 +119,10 @@ describe("Shelf link", () => {
     for (const shelf of [{ shelfUrl: null }, null]) {
       const err = errors();
       stubFetch(shelf);
+      sessionStorage.clear();   // this one waits for the modal, so the page must open it
       const { unmount } = render(<App />);
       const menu = within(await screen.findByTestId("top-menu"));
-      await waitFor(() => expect(screen.getByTestId("sim-banner")).toBeTruthy());
+      await waitFor(() => expect(screen.getByTestId("mode-modal")).toBeTruthy());
       await new Promise((r) => setTimeout(r, 30));
       expect(menu.queryByRole("link", { name: "Shelf" })).toBeNull();
       expect(menu.getByTestId("help-link")).toBeTruthy();
@@ -140,7 +143,7 @@ describe("Talk track", () => {
     expect(TALK_TRACK).toEqual(parseTalkTrack(talkMd));
     expect(new Set(TALK_TRACK.map((t) => t.id)).size).toBe(TALK_TRACK.length);
     for (const t of TALK_TRACK) { expect(t.title.length).toBeGreaterThan(0); expect(t.say.length).toBeGreaterThan(0); expect(t.title + t.say).not.toMatch(/\*\*|`/); }
-    expect(TALK_TRACK[1].title).toBe("Point at the banner");
+    expect(TALK_TRACK[1].title).toBe("Read the Mock modal");
   });
 
   it("the header button opens the shared talk-track dialog with the script, and a second press closes it", async () => {
@@ -155,8 +158,8 @@ describe("Talk track", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(within(dialog).getByTestId("talk-track")).toBeTruthy();
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(TALK_TRACK.length);
-    expect(within(dialog).getByRole("heading", { name: "Point at the banner" })).toBeInTheDocument();
-    expect(dialog).toHaveTextContent(/The runs are simulated/);
+    expect(within(dialog).getByRole("heading", { name: "Read the Mock modal" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(/the runs are simulated/);
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.queryByTestId("talk-track-dialog")).toBeNull());
     expect(err).not.toHaveBeenCalled();

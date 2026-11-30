@@ -147,12 +147,40 @@ test("the shelf entry and the pack cards do not say a different agent was refuse
   assert.match(shelf.description, /one agent, one run/);
 });
 
-test("the page says plainly the evaluator is not a Cedar engine and decides nothing real, in the banner, the help, the pack and the README", () => {
-  for (const file of ["web/src/Banner.jsx", "web/src/helpContent.js", "README.md", "server/src/scenarios.js", "content-pack.json"]) {
+// The two lines of the mode modal, read from App.jsx's MODE_LINES (the file is JSX: it cannot be imported here).
+const modeLine = (which) => {
+  const m = shown("web/src/App.jsx").match(new RegExp(`MODE_LINES = \\{[\\s\\S]*?\\b${which}: "([^"]*)"`));
+  assert.ok(m, `MODE_LINES.${which} not found in web/src/App.jsx`);
+  return m[1];
+};
+
+test("the page says plainly the evaluator is not a Cedar engine and decides nothing real, in the mode modal, the help, the pack and the README", () => {
+  for (const file of ["web/src/helpContent.js", "README.md", "server/src/scenarios.js", "content-pack.json"]) {
     assert.match(shown(file), /not a Cedar engine/, file);
   }
-  assert.match(shown("web/src/Banner.jsx"), /decides nothing real/);
   assert.match(shown("server/src/scenarios.js"), /decides nothing real/);
+  // In Mock the modal line itself says it, and that everything is simulated; in Real it still says it for the cases that stay simulated.
+  const mock = modeLine("mock");
+  assert.match(mock, /Everything on this page is simulated/);
+  assert.match(mock, /a mock token and a mock door/);
+  assert.match(mock, /not a Cedar engine/);
+  assert.match(mock, /decides nothing real/);
+});
+
+test("the Real line of the mode modal says what the Real run panel calls (scope, act.sub, block, hold) and what stays simulated, never the old act.sub-only line, and carries no measured statement", () => {
+  const real = modeLine("real");
+  assert.match(real, /scope, act\.sub and block cases \(read-only calls\)/);
+  assert.match(real, /hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
+  assert.match(real, /Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons/);
+  assert.match(real, /not a Cedar engine/);
+  assert.match(real, /decides nothing real/);
+  assert.doesNotMatch(real, /Only the act\.sub probe is real|only when you press Run the real probe/i);
+  assert.doesNotMatch(real, /Measured:/);
+  assert.doesNotMatch(modeLine("mock"), /Measured:/);
+  // No shipped text may say the old act.sub-only line.
+  for (const f of ["web/src/App.jsx", "web/src/RealRunPanel.jsx", "web/src/helpContent.js", "docs/talk-track.md", "README.md", "video/captions.md"]) {
+    assert.doesNotMatch(shown(f), /Only the act\.sub probe is real/i, f);
+  }
 });
 
 test("Real is described as owner-gated with a .env, which cases are real, and which stay simulated, in plain text", () => {
@@ -193,7 +221,7 @@ test("no measured statement and no diagram text says the refusal message names t
 // 2026-11-29, the web side of Real: a verdict is "matches" or "does not match", never a pass banner; the real trace says its decisions are
 // observed or inferred and never "checked"; the real bearer is a label, never drawn; and a simulated case is labelled with its reason.
 test("the Real run panel never shows a pass banner or a bearer value, and the real trace says observed or inferred, never checked", () => {
-  for (const f of ["web/src/RealRunPanel.jsx", "web/src/realKinds.js", "web/src/Banner.jsx", "web/src/LabTrace.jsx"]) {
+  for (const f of ["web/src/RealRunPanel.jsx", "web/src/realKinds.js", "web/src/App.jsx", "web/src/LabTrace.jsx"]) {
     assert.doesNotMatch(shown(f), /\bPASS(ED)?\b|\bpassed\b|all checks|✓|✔/, `${f}: a pass banner`);
   }
   const lab = read("web/src/LabTrace.jsx");
@@ -209,8 +237,8 @@ test("Real mode says plainly which cases stay simulated and that the page never 
   const kinds = shown("web/src/realKinds.js");
   assert.match(kinds, /Real \(owner completes\)/);
   assert.match(kinds, /never on this page/);
-  assert.match(shown("web/src/Banner.jsx"), /Real: calling a live door/);
-  assert.match(shown("web/src/Banner.jsx"), /step-up, claims, user, group and\s+layered cases have no real counterpart yet and stay simulated/);
+  assert.match(shown("web/src/App.jsx"), /Real: calling a live door for the scope, act\.sub and block cases \(read-only\)/);
+  assert.match(shown("web/src/App.jsx"), /this page never approves\)\. Step-up, claims, user, group and layered stay simulated/);
   assert.match(shown("web/src/RealRunPanel.jsx"), /This page never approves/);
 });
 
@@ -222,10 +250,10 @@ const SHORT_HONEST = "Measured: act.sub on a real tenant (2026-11-16, one agent,
 const ONLY_ACTSUB = /only (?:the )?act\.sub|only case 3|only act\.sub|act\.sub only case|only one case has a (?:measured )?result|only the act\.sub case/i;
 
 test("W1: the one honest statement of what was measured stands on every surface", () => {
-  for (const f of ["docs/talk-track.md", "content-pack.json", "web/src/Banner.jsx", "web/src/App.jsx", "web/src/helpContent.js", "web/src/ScenarioPicker.jsx", "server/src/scenarios.js", "web/src/diagram-data.js"]) {
+  for (const f of ["docs/talk-track.md", "content-pack.json", "web/src/App.jsx", "web/src/helpContent.js", "web/src/ScenarioPicker.jsx", "server/src/scenarios.js", "web/src/diagram-data.js"]) {
     assert.ok(shown(f).replace(/\s+/g, " ").includes(SHORT_HONEST), `${f} lacks the one honest statement`);
   }
-  assert.ok(shown("web/src/Banner.jsx").split(SHORT_HONEST).length - 1 >= 2, "the banner says it in Mock and in Real");
+  assert.ok(shown("web/src/App.jsx").replace(/\s+/g, " ").split(SHORT_HONEST).length - 1 >= 2, "the Agent run intro and the Tour intro both say it");
   assert.match(read("README.md"), /\*\*act\.sub\*\*, on a real tenant on 2026-11-16, one real agent, two Active policies, one refusal, one run\. \*\*Scope\*\*, once on the previous tenant on 2026-10-27 .*not re-run on the current tenant.*\*\*Hold\*\*: a real hold answered HTTP 403 `pending_approval` on another door of our tenant on 2026-11-25 to 27, and approve-and-retry worked once/);
   assert.match(read("video/captions.md"), /Measured on a real tenant: act\.sub \(2026-11-16, one agent, one run\)\. Scope was seen once on the previous tenant \(2026-10-27, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27\)\. Everything else is simulated or console text\./);
   assert.match(shown("web/src/App.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
