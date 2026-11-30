@@ -295,7 +295,12 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
       wsTouch(req.workspace).source = "real";
       return res.json({ source: "real" });
     }
-    if (ws) { ws.source = "mock"; if (!ws.runs.length) state.workspaces.delete(req.workspace); }
+    if (ws) {
+      ws.source = "mock";
+      // An empty workspace is dropped, but never one that holds real state (the last real run, a case's result, the remembered retry header):
+      // a pending hold must survive a Mock round trip; only Reset clears it.
+      if (!ws.runs.length && !ws.lastReal && !Object.keys(ws.byCase || {}).length && !ws.retryHeader) state.workspaces.delete(req.workspace);
+    }
     res.json({ source: "mock" });
   });
 

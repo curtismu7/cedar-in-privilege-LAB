@@ -297,6 +297,25 @@ test("hold retry: pending is held again, the owner approves, the retry is served
   assertNoSecrets(l);
 }));
 
+test("L2: switching Mode to Mock and back keeps a pending hold: the last real run, the hold box and the retry still work; only Reset clears it", withLab({}, async (l) => {
+  resetHoldCooldown();
+  await l.api.real();
+  const id = (await l.api.run("hold")).json.hold.instructionId;
+  const toMock = await l.api.post("/api/mode", { source: "mock" }, l.ws);
+  assert.equal(toMock.status, 200, toMock.text);
+  await l.api.real();
+  const last = (await l.api.get("/api/real/last")).json;
+  assert.equal(last.byCase.hold && last.byCase.hold.hold.instructionId, id, "the hold survives a mode round trip");
+  assert.equal(last.result.hold.instructionId, id);
+  l.stub.approve(id);
+  const retry = await l.api.retry(id);
+  assert.equal(retry.status, 200, retry.text);
+  assert.equal(retry.json.verdict, "matches");
+  const reset = await l.api.post("/api/reset", {}, l.ws);
+  assert.equal(reset.status, 200, reset.text);
+  assert.equal((await l.api.get("/api/real/last")).json.result, null, "Reset clears it");
+}));
+
 test("hold retry: a rejected hold is never re-held: the message is shown, there is no loop", withLab({}, async (l) => {
   await l.api.real();
   const id = (await l.api.run("hold")).json.hold.instructionId;
