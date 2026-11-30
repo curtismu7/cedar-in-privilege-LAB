@@ -197,7 +197,9 @@ export function callTool({ token, tool, action = ACTION_INVOKE, approvals = 0, p
     const approvalId = approvalIdFor(1);
     const reason = `held for a human: ${policy.reason} (approval id ${approvalId}, approver ${policy.value})`;
     hops.push({ stage: "cedar", ok: null, reason, policy: policy.id });
-    return { ok: false, verdict, http: 202, hops, reason: `HTTP 202 ${reason} (simulated reply: the status and body of a real hold were not captured here, UNVERIFIED)`, holdMessage: reason, approvalId, approver: policy.value, policy: policy.id };
+    // HTTP 403 with a JSON-RPC pending_approval error is the shape a real hold answered with on other doors (owner recordings, 2026-11-17 and 2026-11-25 to 27);
+    // this lab's own body is its own (cedarTrace.js), and nothing here is a run of a real hold.
+    return { ok: false, verdict, http: 403, hops, reason: `HTTP 403 ${reason} (simulated reply: the status is the one a real hold answered with on another door, 403 pending_approval; the body is this lab's own shape, UNVERIFIED for this door)`, holdMessage: reason, approvalId, approver: policy.value, policy: policy.id };
   }
   const named = onTool.filter((x) => x.action === action);
   const active = named.filter((x) => x.state === "Active");

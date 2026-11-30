@@ -27,7 +27,7 @@ Other findings that shape the work:
 - **API-created policies land as Candidate** (shadow only, call still allowed) unless created with `State: Active`. Propagation is 7 seconds to about 4 minutes, so a run right after setup can show a false allow. A deleted or principal-pinned hold policy fails open.
 - **The tenant moved to 5bfb4e12 on 2026-11-24.** The 11-16 door `pftoken` is now `lab-pftoken-full`. Whether the lab's `.env` and the act.sub policies still work is UNVERIFIED.
 - **Existing probe sends `audience=`, not `resource=`**; without `resource=` another token manager can answer and the gateway returns 401 `token_not_found`.
-- **Naming:** the convention only defines `hold|expiry` for AI policies. Scope, claim, act.sub, block and layered policies need a convention update (AI-DEMO2 worktree PR, rule 13).
+- **Naming:** the convention only defines `hold|expiry` for AI policies. Scope, claim, act.sub, block and layered policies need a convention update (worktree PR on the full demo app, rule 13).
 - **MFA stays on.** A real hold needs the owner's PingID tap; automated tests use an in-process stub.
 - Docs and tests that say "no Real" (`CLAUDE.md` lines 6 to 8, README, honesty tests, Story wording, the 409 test) are stale or would become false.
 
@@ -36,7 +36,7 @@ Other findings that shape the work:
 2. **Netguard** keeps allowing only the origins validated from the lab's own `.env` (PF issuer, door). Mode stays Mock by default. Mode and last real run become per-workspace (today `state.source` is process-global).
 3. **Case 1** copies `hitl-mfa-lab-LAB/server/src/privilegeReal.js`: one click mints the hold and shows the 403, `ins_` id, `expires_at`, `retry_header`. Approval and retry stay owner-run; the page offers a "retry with approval id" box.
 4. **Cases 4, 6, 7** show a visible "Real: not available, because ..." reason and stay simulated; each reason names the owner action that would unlock it.
-5. **Setup script (owner-run, not in this lab):** extend `AI-DEMO2/privilege/scripts/provision-act-sub-cedar-policy.mjs` (exists, dry run by default, `--apply`, `--state Active`) to the scope, block and layered shapes, with a read-back and a poll with a ceiling. Names follow the updated NAMING-CONVENTION. The lab repo gets no admin credentials and no tenant ids.
+5. **Setup script (owner-run, not in this lab):** extend the full demo app's `privilege/scripts/provision-act-sub-cedar-policy.mjs` (exists, dry run by default, `--apply`, `--state Active`) to the scope, block and layered shapes, with a read-back and a poll with a ceiling. Names follow the updated NAMING-CONVENTION. The lab repo gets no admin credentials and no tenant ids.
 6. **Trace honesty:** real decisions in the trace panel are `observed` or `inferred`, never `checked`.
 7. Fix docs, the mock hold status, the stale scope-case labels, and the Story/captions wording for the cases that become real.
 
@@ -72,7 +72,7 @@ Mock stays the default; Docker publishes loopback only; `repo-checks`, honesty t
 2. **Door:** cedar-act-sub's door is the old `pftoken` object, now `lab-pftoken-full` on tenant 5bfb4e12. Reusing it mixes new policies with the measured 11-16 run. Add new policies there (accepted: the owner chose it), or a new `lab-cedar-*` trio per the naming convention?
 3. **Token display:** keep the owner's 2026-11-16 raw-token view in the Real panel, or redact the real bearer to match the shared agent-run guide?
 4. **Per-workspace mode:** accept the process-global switch (any visitor flips the lab), or make mode per workspace (more code)?
-5. **Naming convention update** for the new AI-policy kinds goes in an AI-DEMO2 PR. OK to open it?
+5. **Naming convention update** for the new AI-policy kinds goes in an full-demo-app PR. OK to open it?
 6. Tenant writes (the setup script `--apply`) happen only after the owner says go in the conversation, with the owner at the phone for case 1.
 
 ## Verification plan

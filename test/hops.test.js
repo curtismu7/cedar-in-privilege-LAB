@@ -172,7 +172,7 @@ test("no token: no token request, and a 401 deny at sign-in with the engine's re
 
 test("old fields are unchanged: same keys, same verdicts, and calls[].hops and trace are untouched", () => {
   const RUN_KEYS = ["id", "at", "scenario", "case", "label", "door", "traceparent", "policies", "token", "calls"];
-  const HTTP = { allowed: 200, held: 202 };
+  const HTTP = { allowed: 200, held: 403 };
   for (const sc of SCENARIOS) {
     const run = runScenario(sc, undefined, stepUpFor(sc));
     const keys = Object.keys(run).filter((k) => k !== "hops");

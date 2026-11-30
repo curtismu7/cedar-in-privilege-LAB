@@ -44,16 +44,17 @@ const HOLD_MESSAGE = "held for a human: SearchIndexTool needs a human approval (
 
 // ---- Case 1: hold for a human -------------------------------------------------------------------------------------
 
-test("case 1, hold-1: an unattended call with no approval is HELD (202, simulated), not refused, and the hold carries an approval id", () => {
+test("case 1, hold-1: an unattended call with no approval is HELD (403 pending_approval, simulated), not refused, and the hold carries an approval id", () => {
   const r = run("hold-1-held");
   assert.equal(r.policies.length, 1);
   assert.equal(r.policies[0].cedar, HOLD_TEXT);
   assert.equal(r.policies[0].action, "mcp:InvokeUnattended");
   const [c] = r.calls;
-  assert.deepEqual([c.kind, c.tool, c.action, c.http, c.verdict, c.ok], ["call", "SearchIndexTool", "mcp:InvokeUnattended", 202, "held", false]);
-  assert.equal(c.reason, `HTTP 202 ${HOLD_MESSAGE} (simulated reply: the status and body of a real hold were not captured here, UNVERIFIED)`);
+  assert.deepEqual([c.kind, c.tool, c.action, c.http, c.verdict, c.ok], ["call", "SearchIndexTool", "mcp:InvokeUnattended", 403, "held", false]);
+  assert.equal(c.reason, `HTTP 403 ${HOLD_MESSAGE} (simulated reply: the status is the one a real hold answered with on another door, 403 pending_approval; the body is this lab's own shape, UNVERIFIED for this door)`);
   assert.deepEqual(c.hops.map((h) => [h.stage, h.ok]), [["signin", true], ["cedar", null]]);
-  assert.deepEqual(c.trace.response.body, { simulated: true, held: true, approval_id: "approval-example-1", approver: APPROVER, message: HOLD_MESSAGE });
+  assert.equal(c.trace.response.status, 403);
+  assert.deepEqual(c.trace.response.body, { simulated: true, jsonrpc: "2.0", id: 1, error: { code: -32600, message: `pending_approval: ${HOLD_MESSAGE}`, data: { status: "pending_approval", instruction_id: "approval-example-1", retry_header: "X-Approval-Id-Example", policy_ids: ["cedar-hold-search"], approver: APPROVER } } });
 });
 
 test("case 1, hold-2: held, then a simulated approval is recorded, then the retry is allowed", () => {
@@ -61,7 +62,7 @@ test("case 1, hold-2: held, then a simulated approval is recorded, then the retr
   assert.deepEqual(r.calls.map((c) => c.verdict), ["held", "approved", "allowed"]);
   assert.deepEqual(r.calls.map((c) => c.approvals), [0, 1, 1]);
   const [first, approval, retry] = r.calls;
-  assert.equal(first.http, 202);
+  assert.equal(first.http, 403);
   assert.equal(approval.kind, "approval");
   assert.equal(approval.reason, "a human approved approval-example-1 (simulated): approval_count is now 1");
   assert.equal(approval.trace, null, "an approval is a console action, not a gateway call: no trace");
