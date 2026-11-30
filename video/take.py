@@ -68,6 +68,8 @@ with sync_playwright() as p:
     ctx = browser.new_context(viewport={"width": _prof["width"], "height": _prof["height"]},
                               **({"record_video_dir": str(WORK / "pw-video"), "record_video_size": {"width": _prof["width"], "height": _prof["height"]}} if not REHEARSE else {}))
     ctx.add_init_script("window.__pillText = " + json.dumps("SAMPLE: simulated runs, not a live tenant") + ";")
+    # The Real-or-mock modal would cover the page and intercept clicks once /api/info answers: pre-dismiss it (the seen flags for storageKey "cip-mode", as shared/story/tools/walk.py does), so the recording is unchanged.
+    ctx.add_init_script("try { sessionStorage.setItem('cip-mode-seen-mock', '1'); sessionStorage.setItem('cip-mode-seen-real', '1'); } catch (e) {}")
     page = ctx.new_page()
     t_page = time.time()      # the recording starts here; the opening slide shows a few seconds later (rule 29: the first frame must be the title)
     errors = []
