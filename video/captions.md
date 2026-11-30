@@ -378,7 +378,7 @@ This card is not a mock run: it is the act.sub record from a real tenant on 2026
 Where to go next
 
 ## Lead
-Nine cases walked, one measured. The measured run's own lab is cedar-act-sub-LAB.
+Nine cases walked, mostly simulated. The act.sub case has a measured run on a real tenant (2026-11-16, one agent, one run); its own lab is cedar-act-sub-LAB.
 
 ## Column A: Try next
 - Run the step-up case
