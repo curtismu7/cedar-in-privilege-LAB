@@ -58,10 +58,11 @@ test("R9 every key in the entry is one the registry keeps or one this lab docume
   assert.ok(!("tier" in entry));
 });
 
-test("the shelf description says what was measured: simulated here, only act.sub measured, one real agent; no second agent claim", () => {
+test("the shelf description says what was measured: simulated here, act.sub on a real tenant (one agent, one run), scope once, a real hold's 403; no second agent claim", () => {
   assert.ok(!/different agent refused/i.test(entry.description), entry.description);
   assert.match(entry.description, /Simulated here/);
-  assert.match(entry.description, /only the act\.sub case was measured on a real tenant \(one agent, one run\)/);
+  assert.match(entry.description, /Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27\); a real hold's 403 on another door \(2026-11-25 to 27\)/);
+  assert.doesNotMatch(entry.description, /only the act\.sub/i);
 });
 
 test("the shelf entry names Demo, the provisional catalog id D135 and port 7820, with tags only from the sibling's list", () => {

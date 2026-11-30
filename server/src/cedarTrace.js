@@ -31,8 +31,9 @@ export function doorTrace({ token, tool, action = "mcp:Invoke", result, tracepar
   let body = null;
   if (result.ok) body = { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: `${tool}: served (mock reply)` }] } };
   else if (result.http === 400) body = { jsonrpc: "2.0", id: 1, error: { code: -32600, message: result.rpcMessage } };
-  // The body of a hold is this lab's own shape: what a real gateway sends for a hold was not captured here (UNVERIFIED).
-  else if (result.verdict === "held") body = { simulated: true, held: true, approval_id: result.approvalId, approver: result.approver, message: result.holdMessage };
+  // A hold answers HTTP 403 with a JSON-RPC pending_approval error, the shape a real hold had on other doors (owner recordings). The values are this
+  // lab's own example ones (no clock, so no expires_at), flagged simulated: the body of a hold on this lab's door was not captured (UNVERIFIED).
+  else if (result.verdict === "held") body = { simulated: true, jsonrpc: "2.0", id: 1, error: { code: -32600, message: `pending_approval: ${result.holdMessage}`, data: { status: "pending_approval", instruction_id: result.approvalId, retry_header: "X-Approval-Id-Example", policy_ids: [result.policy], approver: result.approver } } };
   return mockTrace({
     url: DOOR_URL,
     authorization: token ? `Bearer ${token}` : "",

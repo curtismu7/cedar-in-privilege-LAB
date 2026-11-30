@@ -12,24 +12,24 @@
   - "---" on its own line separates one section from the next.
   - No slide is held longer than 10 seconds (owner, 2026-11-22): keep each slide to about 40 words.
   - This repo is public: no host names, tenant ids, client ids or user names here.
-  - This lab has no Real mode: every run is simulated. Each bubble says so; the measured card is the only measured content.
+  - This film shows Mock: every run is simulated. Each bubble says so; the measured card (act.sub) is the only measured content shown. (Real mode exists, owner-gated, and is not in this film.)
   - Live values go in {braces}, filled from the page by the Story wiring (storyWiring.js).
 -->
 
 # Opening Slide
 
 ## Header
-Cedar in PingOne Privilege: nine cases, one measured
+Cedar in PingOne Privilege: nine cases, mostly simulated
 
 ## Title
-Cedar in PingOne Privilege: nine cases, one measured
+Cedar in PingOne Privilege: nine cases, mostly simulated
 
 ## Lead
 Cedar is the rule engine inside the Privilege gateway: it can refuse a call, hold it for a human, or let it through.
 
 ## Column A: This walk
 - Nine cases, simulated
-- One measured on a real tenant
+- act.sub measured; scope, hold seen once
 - Every claim labelled
 
 ## Column B: What to watch
@@ -78,7 +78,7 @@ A person approves, the retry goes through. The approval was the only change: sam
 Case 2: token-scope gate
 
 ## Text
-The policy wants a scope the token must carry. Whether a PingFederate token's scope reaches the policy was not tested (UNVERIFIED). Simulated; the shape is console text.
+The policy wants a scope the token must carry. A PingFederate token's scope reaching the policy was seen once on the previous tenant (2026-10-27, one run, not re-run on the current tenant). This run is simulated; the shape is console text.
 
 ---
 
@@ -368,7 +368,7 @@ Cedar is a per-call rule engine that can narrow, with three actions. Console tex
 The measured card
 
 ## Text
-This part is not a mock run: it is what happened on a real tenant on 2026-11-16, for the act.sub case only. In one run the first poll, about 7 seconds after the policies were created, already showed the refusal. One observation, not a measured propagation time. Read the "Not measured" list below it.
+This card is not a mock run: it is the act.sub record from a real tenant on 2026-11-16. In one run the first poll, about 7 seconds after the policies were created, already showed the refusal. One observation, not a measured propagation time. Measured on a real tenant: act.sub (2026-11-16, one agent, one run). Scope was seen once on the previous tenant (2026-10-27, not re-run on the current tenant) and a real hold answered HTTP 403 pending_approval on another door (2026-11-25 to 27). Everything else is simulated or console text. Read the "Not measured" list below it.
 
 ---
 
@@ -378,7 +378,7 @@ This part is not a mock run: it is what happened on a real tenant on 2026-11-16,
 Where to go next
 
 ## Lead
-Nine cases walked, one measured. The measured run's own lab is cedar-act-sub-LAB.
+Nine cases walked, mostly simulated. The act.sub case has a measured run on a real tenant (2026-11-16, one agent, one run); its own lab is cedar-act-sub-LAB.
 
 ## Column A: Try next
 - Run the step-up case

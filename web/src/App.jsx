@@ -15,7 +15,7 @@ import RealRunPanel from "./RealRunPanel.jsx";
 import ScenarioPicker from "./ScenarioPicker.jsx";
 import Evidence from "./Evidence.jsx";
 import { SetupGuide, IsIsNot } from "./Guide.jsx";
-import { useApi, postJson, workspaceHeaders } from "./api.js";
+import { useApi, postJson, failureText, workspaceHeaders } from "./api.js";
 
 // The version the header shows: package.json's, fixed at build time (vite.config.js).
 const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null;
@@ -24,7 +24,7 @@ const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null
 const STORY_PREFIX = "cip";
 const MODE_LINES = {
   mock: "Everything on this page is simulated: a mock token and a mock door that is not a Cedar engine and decides nothing real. Nothing leaves this machine.",
-  real: "Only the act.sub probe is real, and only when you press Run the real probe (your PingFederate and door); every other case is still simulated by a mock door that is not a Cedar engine and decides nothing real.",
+  real: "The Real run panel calls a live door for the scope, act.sub and block cases (read-only calls) and the hold case (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons: a mock door that is not a Cedar engine and decides nothing real.",
 };
 // Cedar's own public pages (links only: this lab never calls them).
 const CEDAR_SITE = "https://www.cedarpolicy.com/";
@@ -77,6 +77,8 @@ export default function App() {
   const fromHash = () => (typeof location !== "undefined" && SECTIONS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
   const [section, setSection] = useState(() => fromHash() || "agent");
   const modeBox = useRef(null);
+  const [shownCase, setShownCase] = useState(null);   // the case the Case list shows: the Real run panel follows it
+  const [modeError, setModeError] = useState(null);
 
   useEffect(() => {
     if (theme === "auto") delete document.documentElement.dataset.theme;
@@ -107,6 +109,8 @@ export default function App() {
   }, [info.data]);
 
   const realOff = info.data ? info.data.realAvailable === false : false;
+  const realCases = (info.data && info.data.cases) || null;
+  const shownInfo = (realCases && shownCase && realCases.find((c) => c.id === shownCase)) || null;
   // The shared TopMenu (byte-pinned) draws the Mode select without a way to describe it, so the visible reason is linked to it here.
   useEffect(() => {
     const select = modeBox.current && modeBox.current.querySelector('[data-testid="mode-select"]');
@@ -116,17 +120,23 @@ export default function App() {
     return () => select.removeAttribute("aria-describedby");
   }, [realOff]);
 
-  // Rule 19: the toggle posts the mode, then reloads all data. Real answers 409 here (owner-only, see the reason in the toggle).
+  // Rule 19: the toggle posts the mode, then reloads all data. Real answers 409 when it is unavailable (see the reason in the toggle) and both
+  // directions answer 409 run_in_progress during a real run: the page says so and nothing changes. The mode is this workspace's, not the process's.
   const switchMode = async (target) => {
+    setModeError(null);
     const r = await postJson("/api/mode", { source: target });
     if (r.status === 200) {
       setSource(r.body.source);
       setReloadKey((k) => k + 1);
+    } else {
+      setModeError(`Mode stays ${source === "real" ? "Real" : "Mock"}: ${failureText(r.status, r.body)}`);
     }
   };
 
   const reset = async () => {
-    await postJson("/api/reset", {});
+    setModeError(null);
+    const r = await postJson("/api/reset", {});
+    if (r.status !== 200) { setModeError(`Reset did not happen: ${failureText(r.status, r.body)}`); return; }
     setActiveScenario(null);
     setResetKey((k) => k + 1);
   };
@@ -182,11 +192,11 @@ export default function App() {
               <StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={onView} />
               {realOff ? (
                 <span id="real-reason" className="real-reason" data-testid="real-reason">
-                  Real needs the owner's local .env: with one, Real runs the read-only probe from this page; without one, the Measured card stays the one real record.
+                  Real needs the owner's local .env: with one, Real runs read-only calls on a live door from this page (act.sub, scope, block and the first step of the hold); without one, the Measured card stays the one real record.
                 </span>
               ) : source === "real" ? (
-                <span id="real-reason" className="real-reason" data-testid="real-on-hint">
-                  REAL mode: only the act.sub probe is real, and only when you press Run the real probe in the panel below (your PingFederate and door). Every other case is still simulated.
+                <span id="real-reason" className="real-reason real-on" data-testid="real-on-hint">
+                  Real: calling a live door for the scope, act.sub and block cases (read-only) and the hold case (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons.
                 </span>
               ) : null}
             </>}
@@ -198,6 +208,12 @@ export default function App() {
       </header>
       <div className="accent-rule" aria-hidden="true" />
       <main>
+        {modeError && (
+          <div className="error-pane" role="alert" data-testid="mode-error">
+            <span>{modeError}</span>
+            <button type="button" onClick={() => setModeError(null)}>Dismiss</button>
+          </div>
+        )}
         {(catalog.error || info.error) && (
           <div className="error-pane" role="alert" data-testid="load-error">
             <span>The page could not load its data: {catalog.error || info.error}.</span>
@@ -211,7 +227,7 @@ export default function App() {
           <div className="tab-pane" id="pane-agent" data-testid={`pane-agent`} role="tabpanel" aria-labelledby="tab-agent" hidden={section !== "agent"}>
             <section className="card intro intro-compact" data-testid="intro">
               <h1>How Cedar AI policies work in PingOne Privilege.</h1>{" "}
-              <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Simulated in a mock door; only the act.sub case is measured on a real tenant. More on the Tour tab.</p>
+              <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Runs are simulated in a mock door unless Mode is Real, which runs four of the cases on a live door. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Each case says which kind it is. More on the Tour tab.</p>
             </section>
             {presenter && (
               <aside className="presenter-say" data-testid="presenter-say" aria-label="Talk track">
@@ -219,9 +235,9 @@ export default function App() {
               </aside>
             )}
             <section className="card use-case-bar" data-testid="tour-cases" aria-label="Use cases">
-              <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={(s) => { setActiveScenario(s); setPressKey((k) => k + 1); }} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact />
+              <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={(s) => { setActiveScenario(s); setPressKey((k) => k + 1); }} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact realCases={realCases} source={source} onShown={setShownCase} />
             </section>
-            {source === "real" && <RealRunPanel />}
+            {source === "real" && shownInfo && <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} />}
             <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} />
           </div>
           <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
@@ -229,7 +245,7 @@ export default function App() {
               <>
                 <section className="card intro" data-testid="intro-full">
                   <h1><span className="step-num" data-n="1" aria-hidden="true" />How Cedar AI policies work in PingOne Privilege</h1>
-                  <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer">policy language reference</a>), and the language Privilege uses for its AI policies. A guided tour of nine cases: a call held for a human, a token-scope gate, an agent act.sub gate, the approver's step-up, the claims we protect, the user, a group, a blocked tool and layered policies. Each case is simulated here in a mock door; only the act.sub case has a result measured on a real tenant. The other tabs: how to set Cedar up in the console, and what Cedar is and is not.</p>
+                  <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer">policy language reference</a>), and the language Privilege uses for its AI policies. A guided tour of nine cases: a call held for a human, a token-scope gate, an agent act.sub gate, the approver's step-up, the claims we protect, the user, a group, a blocked tool and layered policies. Each case runs here in a mock door, labelled Real, Real (owner completes) or Simulated for what its real counterpart is. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. The other tabs: how to set Cedar up in the console, and what Cedar is and is not.</p>
                   {data && <p className="hint">{data.mockNote}</p>}
                 </section>
                 <section className="card tour-section" data-testid="tour-flow">
@@ -263,7 +279,7 @@ export default function App() {
         </StoryBoundary>
       ) : null}
       <footer className="app-footer">
-        Demo tier · runs are simulated · mock tokens labelled · the measured card (act.sub only) is static evidence from 2026-11-16
+        Demo tier · {source === "real" ? "mock runs are simulated; a Real run is labelled Real" : "runs are simulated"} · mock tokens labelled · the measured card (act.sub only) is static evidence from 2026-11-16; the scope (previous tenant, 2026-10-27) and hold (another door, 2026-11-25 to 27) observations are noted on their cases
       </footer>
     </div>
   );

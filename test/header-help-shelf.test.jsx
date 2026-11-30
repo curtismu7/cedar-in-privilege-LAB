@@ -86,7 +86,8 @@ describe("Help", () => {
     const text = HELP_SECTIONS.map((s) => [s.heading, ...[].concat(s.body)].join(" ")).join(" ");
     expect(text).toMatch(/simulated/);
     expect(text).toMatch(/one real agent/);
-    expect(text).toMatch(/Only the act\.sub case has a measured result/);
+    expect(text).toMatch(/Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27/);
+    expect(text).not.toMatch(/Only the act\.sub/i);
     expect(text).toMatch(/hold and scope cases are simulated/);
     expect(text).toMatch(/not a Cedar engine/);
     expect(text).toMatch(/No second agent was called/);

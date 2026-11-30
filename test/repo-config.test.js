@@ -166,3 +166,15 @@ test("README and CLAUDE.md say how the workspace id works, where the diagram com
   assert.match(readme, /Decisions the gateway made/);
   assert.match(readme, /wording is generic/);
 });
+
+// L4 (2026-11-29): at 390 px the Case select, widened by the " · Real (owner completes)" suffix, stuck out 4 px past its card because a flex item
+// cannot shrink below its content unless min-width is 0. Pinned as CSS (a browser check at 390 px showed 35..355 inside a card ending at 374).
+test("L4: the Case picker may shrink inside a narrow card (min-width 0 on the label and the select, no !important)", () => {
+  const css = (sel, text = read("web/app.css")) => (text.match(new RegExp(`^${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`, "m")) || [])[1] || "";
+  for (const sel of [".case-control", ".case-control select"]) {
+    const body = css(sel);
+    assert.match(body, /max-width:\s*100%/, `${sel} max-width`);
+    assert.match(body, /min-width:\s*0\b/, `${sel} min-width`);
+    assert.doesNotMatch(body, /!important/, sel);
+  }
+});

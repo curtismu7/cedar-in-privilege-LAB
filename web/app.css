@@ -13,8 +13,8 @@
 .shell-brand  { font-weight: 700; }
 
 /* The case picker: one case shows at a time; the dropdown sits above it. */
-.case-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; font-weight: 600; }
-.case-control select { font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-body); max-width: 100%; }
+.case-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; font-weight: 600; max-width: 100%; min-width: 0; }
+.case-control select { font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-body); max-width: 100%; min-width: 0; }
 .case[hidden] { display: none; }
 
 .accent-rule {
@@ -156,6 +156,11 @@ main {
 .basis-partial {
   border-color: var(--status-info);
   color: var(--status-info);
+  /* The step-up chip is a full sentence: it wraps in a rounded box, not a pill, and keeps its text off the border at 390 px. */
+  white-space: normal;
+  border-radius: 10px;
+  padding: 3px 10px;
+  max-width: 100%;
 }
 
 .state-active {
@@ -395,27 +400,41 @@ td {
   padding-left: 10px;
 }
 
-/* Real run panel (owner-gated Real mode) */
-.real-run .badge.real {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--danger-text, #b00020);
-  color: var(--danger-text, #b00020);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-.real-run table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-.real-run th, .real-run td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border, #d8d8d8); font-size: 0.9375rem; }
-.real-run .verdict { font-family: var(--font-mono); font-size: 0.875rem; }
-.real-run .verdict-allowed { color: var(--ok-text, #1b7f3b); }
-.real-run .verdict-refused-by-policy, .real-run .verdict-token-rejected, .real-run .verdict-refused-at-grant { color: var(--danger-text, #b00020); }
-.real-run .verdict-unreadable { color: var(--warn-text, #8a6d00); }
-.real-run .real-token { margin-top: 10px; }
-.real-run .real-token-value { display: block; margin-top: 6px; word-break: break-all; font-family: var(--font-mono); font-size: 0.8125rem; }
-.real-run .real-error { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--danger-text, #b00020); border-left: 4px solid var(--danger-text, #b00020); border-radius: 8px; color: var(--danger-text, #b00020); }
+/* Real run panel (owner-gated Real mode): tokens only, wraps long values, readable at phone width. */
+.real-run { border-left: 4px solid var(--focus); overflow-wrap: anywhere; }
+.real-run h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.real-kind { font-weight: 700; letter-spacing: 0.04em; }
+.kind-real { border-color: var(--focus); color: var(--status-info); }
+.kind-owner-completes { border-color: var(--status-warn); color: var(--status-warn); }
+.kind-simulated { border-color: var(--border); color: var(--muted); }
+.case-kind-note { margin: 4px 0 8px; }
+.real-on { font-weight: 700; }
+.real-run code { font-family: var(--font-mono); font-size: 0.8125rem; }
+.real-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 8px; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.verdict-box-matches, .verdict-box-held { border-left-color: var(--status-ok); }
+.verdict-box-held { border-left-color: var(--status-warn); }
+.verdict-box-does-not-match, .verdict-box-fail-open, .verdict-box-token-error { border-left-color: var(--accent); }
+.verdict-box-unreadable { border-left-color: var(--status-warn); }
+.real-verdict-chip { font-weight: 700; letter-spacing: 0.04em; }
+.chip.verdict-matches { border-color: var(--status-ok); color: var(--status-ok); }
+.chip.verdict-held, .chip.verdict-unreadable, .chip.verdict-not-run { border-color: var(--status-warn); color: var(--status-warn); }
+.chip.verdict-does-not-match, .chip.verdict-fail-open, .chip.verdict-token-error { border-color: var(--accent); color: var(--danger-text); }
+.chip.verdict-info { border-color: var(--status-info); color: var(--status-info); }
+.real-notes { margin: 6px 0; padding-left: 20px; }
+.real-token-list, .real-frames { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.real-frame { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.real-frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.real-frame-n { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--box-dark); color: var(--on-box); font-size: 0.8125rem; font-weight: 700; }
+.real-frame-body { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0 0; font-size: 0.875rem; }
+.real-frame-body dt { color: var(--muted); }
+.real-frame-body dd { margin: 0; }
+.real-run .lab-trace { margin-top: 16px; }
+.real-hold { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--status-warn); border-left: 4px solid var(--status-warn); border-radius: 8px; }
+.real-hold h3 { margin: 0 0 6px; }
+.real-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.real-retry input { flex: 1 1 16rem; min-width: 0; font-family: var(--font-mono); }
+.real-error { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--accent); border-left: 4px solid var(--accent); border-radius: 8px; color: var(--danger-text); }
+@media (max-width: 560px) { .real-frame-body { grid-template-columns: 1fr; } .real-frame-body dd { margin-bottom: 4px; } }
 
 /* Tabs, not a scroll-down page: one pane per section, only the picked one is shown (App.jsx `hidden`). */
 .tab-pane[hidden] {

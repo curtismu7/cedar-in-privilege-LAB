@@ -10,7 +10,9 @@ import { doorTrace, startTrace } from "./cedarTrace.js";
 import { storyResponse } from "./storyRoute.js";
 import { installNetguard } from "./netguard.js";
 import { hostGuard, writeGuard, parseAllowedHosts } from "./guards.js";
-import { realModeState, runRealProbe } from "./realMode.js";
+import { realModeState, openScopedHole } from "./realMode.js";
+import { runRealCase, tryAcquireRealLock, realBusy, REAL_LIMITS, CASE_IDS, isApprovalId, headerName, holdCooldownMs } from "./realCases.js";
+import { redact } from "../../scripts/real-probe-lib.mjs";
 import { createHealth } from "./health.js";
 import { SCENARIOS, scenariosForPack, CASES, EVIDENCE, MOCK_NOTE, policiesFor } from "./scenarios.js";
 import { GUIDE, IS_IS_NOT } from "./guide.js";
@@ -22,25 +24,38 @@ import { hopsOf } from "./hopsOf.js";
 const APP_ID = "cedar-in-privilege-lab";
 const PORT_DEFAULT = 7820; // provisional: the next free port when this lab was built; the shelf registry has the final say
 const REAL_REASON =
-  "Real is owner-gated: with a valid local .env the page runs the read-only probe for the act.sub case (the server never calls out without it; " +
-  "a run is the four read-only POSTs npm run real makes). The hold and scope cases stay simulated: to see hold and scope policies on a live door " +
-  "use the Privilege AI Policies and PingFederate Token Demo pages of the full demo app.";
+  "Real is owner-gated: with a valid local .env the page runs read-only calls on the live door for the act.sub, scope and block cases, and the first step of the hold case " +
+  "(one call that mints a hold; the owner approves on their phone or in the console, the page never does). The server never calls out without it. " +
+  "The step-up, claims, user, group and layered cases stay simulated, each with the reason and the owner action that would unlock it.";
 
 // Rule 13: the workspace id. The recorded runs (each carries its own traces) are kept per workspace, so one visitor's runs and Reset never
 // touch another's. It comes from the X-Workspace-Id request header; without one it is "default". Short and [A-Za-z0-9._-] only, else a 400.
 const DEFAULT_WORKSPACE = "default";
 const WORKSPACE_ID = /^[A-Za-z0-9._-]{1,64}$/;
 const MAX_WORKSPACES = 100; // memory bound: past this the least recently used workspace is dropped
-const state = { source: "mock", workspaces: new Map() };
+// Per workspace: the recorded runs, the mode (mock by default) and the last real run. `busy` is set while one of this workspace's real runs is in
+// flight, so a mode switch or Reset in that workspace answers 409 run_in_progress. The mode is never process-global.
+const state = { workspaces: new Map() };
+// When the last hold was MINTED, process-wide (a mint is a real hold and a real PingID push on the owner's phone; a retry is not a mint).
+let lastHoldMintAt = 0;
+export const resetHoldCooldown = () => { lastHoldMintAt = 0; }; // for the tests: the clock is process-wide, so one test's mint would delay the next
 
-const runsOf = (workspace) => state.workspaces.get(workspace) || [];
-function recordRun(workspace, run) {
-  const runs = runsOf(workspace);
+const wsGet = (workspace) => state.workspaces.get(workspace) || null;
+const runsOf = (workspace) => wsGet(workspace)?.runs || [];
+function wsTouch(workspace) {
+  const ws = wsGet(workspace) || { runs: [], source: "mock", lastReal: null, byCase: {}, busy: null };
   state.workspaces.delete(workspace); // re-insert so the Map's first key is always the least recently used
-  state.workspaces.set(workspace, runs);
+  state.workspaces.set(workspace, ws);
+  if (state.workspaces.size > MAX_WORKSPACES) {
+    // Drop the least recently used IDLE workspace: one with a real run in flight would lose its result (and its busy flag) mid-run.
+    for (const [id, w] of state.workspaces) if (id !== workspace && !w.busy) { state.workspaces.delete(id); break; }
+  }
+  return ws;
+}
+function recordRun(workspace, run) {
+  const { runs } = wsTouch(workspace);
   runs.push(run);
   if (runs.length > 200) runs.shift();
-  if (state.workspaces.size > MAX_WORKSPACES) state.workspaces.delete(state.workspaces.keys().next().value);
 }
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const distDir = join(__dirname, "..", "..", "dist");
@@ -185,7 +200,7 @@ export function askAgent({ prompt, scenario, approved = false, stepUp = null }, 
   };
 }
 
-export function buildServer({ netguard, customer = loadCustomerConfig(), realEnvPath: realEnvPathOpt } = {}) {
+export function buildServer({ netguard, customer = loadCustomerConfig(), realEnvPath: realEnvPathOpt, realLimits = REAL_LIMITS } = {}) {
   // Rule 1: zero real outbound by default. The mock issuer/gateway/backend are
   // in-process, so nothing here has a reason to leave the machine.
   installNetguard();
@@ -240,18 +255,29 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
   });
 
   // Real mode, owner-gated: available only when a valid local .env exists (never in the Docker standalone, which mounts none). The .env is
-  // re-read per request, so an edit takes effect without a restart. The reason never contains a value from the file. Only the act.sub case
-  // of this lab has a real counterpart the probe can exercise; hold and scope stay simulated even in Real mode (the panel says so).
+  // re-read per request, so an edit takes effect without a restart. The reason never contains a value from the file. Four cases have a real
+  // counterpart (hold: first step only, scope, act.sub, block); the others stay simulated and /api/info says why, per case.
   const realEnvPath = realEnvPathOpt || process.env.REAL_PROBE_ENV || join(__dirname, "..", "..", ".env");
-  let realResult = null; // the last real run, in memory only; never written to disk, replaced on each run
   const realState = () => realModeState(realEnvPath);
   const REAL_OFF_REASON = (rs) => rs.available
     ? REAL_REASON
     : `Real needs a local .env this server can use (${rs.reason}). The Docker standalone has none and stays Mock.`;
+  const KIND_LABEL = { real: "real", "owner-completes": "real, owner completes", simulated: "simulated" };
+  const infoCases = (rs) => CASES.map((c) => {
+    const st = rs.cases[c.id] || { real: "simulated", available: false, reason: "Simulated." };
+    return { id: c.id, n: c.n, title: c.title, real: st.real, label: KIND_LABEL[st.real], available: st.available, reason: st.reason };
+  });
+  const sendIn409 = (res) => res.status(409).json({ error: "run_in_progress", message: "a real run is in flight for this workspace: wait for it to finish (a mode switch or Reset would let its late reply land in a later run)" });
 
   app.get("/api/info", (req, res) => {
     const rs = realState();
-    res.json({ source: state.source, realAvailable: rs.available, realReason: REAL_OFF_REASON(rs) });
+    const ws = wsGet(req.workspace);
+    res.json({
+      source: ws && ws.source === "real" && rs.available ? "real" : "mock",
+      realAvailable: rs.available, realReason: REAL_OFF_REASON(rs),
+      runInProgress: Boolean(ws && ws.busy), realBusy: realBusy(),
+      cases: infoCases(rs)
+    });
   });
 
   app.post("/api/mode", (req, res) => {
@@ -260,32 +286,96 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
     const keys = body && typeof body === "object" && !Array.isArray(body) ? Object.keys(body) : [];
     if (keys.length !== 1 || keys[0] !== "source") return res.status(400).json({ error: "bad_request", message: "body must be exactly {source:\"mock\"|\"real\"}" });
     const { source } = body;
+    if (source !== "real" && source !== "mock") return res.status(400).json({ error: "bad_request", message: "body must be exactly {source:\"mock\"|\"real\"}" });
+    const ws = wsGet(req.workspace);
+    if (ws && ws.busy) return sendIn409(res);
     if (source === "real") {
       const rs = realState();
       if (!rs.available) return res.status(409).json({ error: "real_unavailable", message: REAL_OFF_REASON(rs) });
-      state.source = "real";
-      return res.json({ source: state.source });
+      wsTouch(req.workspace).source = "real";
+      return res.json({ source: "real" });
     }
-    if (source !== "mock") return res.status(400).json({ error: "bad_request", message: "body must be exactly {source:\"mock\"|\"real\"}" });
-    state.source = "mock";
-    res.json({ source: state.source });
+    if (ws) {
+      ws.source = "mock";
+      // An empty workspace is dropped, but never one that holds real state (the last real run, a case's result, the remembered retry header):
+      // a pending hold must survive a Mock round trip; only Reset clears it.
+      if (!ws.runs.length && !ws.lastReal && !Object.keys(ws.byCase || {}).length && !ws.retryHeader) state.workspaces.delete(req.workspace);
+    }
+    res.json({ source: "mock" });
   });
 
-  // The real run: same four read-only POSTs as `npm run real`, executed on the page's behalf. The netguard hole is scoped to the two .env
-  // origins and exists only for the duration of this run; without a valid .env this answers 409 and nothing leaves the machine.
-  app.post("/api/real/run", (req, res) => {
+  // One real run of one case. The netguard hole is scoped to the hosts the validated .env names for that case and exists only for the duration of
+  // this run; only ONE real run may be in flight in the whole process (the hole is process-global): a second answers 409 real_busy. Without a
+  // valid .env this answers 409 and nothing leaves the machine. The body is {case} (default "actsub", the old probe) and nothing else: the host,
+  // the token and the calls come from the case table and the .env, never from a request.
+  async function executeReal(req, res, { caseId, approvalId = null }) {
     const rs = realState();
     if (!rs.available) return res.status(409).json({ error: "real_unavailable", message: REAL_OFF_REASON(rs) });
-    if (state.source !== "real") return res.status(409).json({ error: "not_real_mode", message: "switch Mode to Real first" });
-    const restoreHole = installNetguard().addAllowlist((h) => h === new URL(rs.env.PF_ISSUER).hostname || h === new URL(rs.env.DOOR_URL).hostname);
-    runRealProbe(rs)
-      .then((result) => { realResult = result; res.json(result); })
-      .catch((e) => res.status(502).json({ error: "real_run_failed", message: String(e.message || e) }))
-      .finally(restoreHole);
+    const ws = wsGet(req.workspace);
+    if (!ws || ws.source !== "real") return res.status(409).json({ error: "not_real_mode", message: "switch Mode to Real first" });
+    const st = rs.cases[caseId];
+    if (st.real === "simulated") return res.status(409).json({ error: "case_simulated", message: st.reason });
+    if (!st.available) return res.status(409).json({ error: "case_unavailable", message: st.reason });
+    if (ws.busy) return res.status(409).json({ error: "real_busy", message: "a real run is already in flight in this workspace: only one real run at a time" });
+    // Everything after the lock is taken is inside the try/finally, so a failure anywhere (opening the hole included) releases the lock and the
+    // workspace's busy flag: a throw here must never leave every real run answering 409 real_busy.
+    const release = tryAcquireRealLock();
+    if (!release) return res.status(409).json({ error: "real_busy", message: "a real run is already in flight (the netguard hole is process-wide, so only one real run at a time)" });
+    const mine = { caseId };
+    let restoreHole = null;
+    try {
+      // The retry's header name is the one the door's own hold reply named (remembered per workspace), else the owner's HOLD_RETRY_HEADER.
+      const retryHeader = approvalId ? (ws.retryHeader || headerName(String(rs.env.HOLD_RETRY_HEADER ?? "").trim())) : null;
+      if (approvalId && !retryHeader) return res.status(409).json({ error: "no_retry_header", message: "no approval header is known for this door: run the hold case first (its reply names the header), or set HOLD_RETRY_HEADER in .env" });
+      if (caseId === "hold" && !approvalId) {
+        const cooldown = holdCooldownMs(rs.env);
+        const wait = lastHoldMintAt + cooldown - Date.now();
+        if (cooldown > 0 && wait > 0) {
+          const seconds = Math.ceil(wait / 1000);
+          res.set("Retry-After", String(seconds));
+          return res.status(429).json({ error: "hold_cooldown", retryAfterSeconds: seconds, message: `a hold was minted ${Math.round((cooldown - wait) / 1000)} s ago: each hold is a real PingID push on the owner's phone and the tenant rate-limits them, so wait ${seconds} s before minting another (a retry with an approval id is not limited)` });
+        }
+        lastHoldMintAt = Date.now();
+      }
+      ws.busy = mine;
+      restoreHole = openScopedHole(installNetguard(), rs, caseId);
+      const result = await runRealCase({ caseId, env: rs.env, approvalId, retryHeader, limits: realLimits });
+      if (ws.busy === mine) {
+        ws.lastReal = result; ws.byCase[caseId] = result;
+        if (result.hold && result.hold.retryHeader) ws.retryHeader = result.hold.retryHeader;
+      }
+      res.json(result);
+    } catch (e) {
+      res.status(502).json({ error: "real_run_failed", message: redact(String(e && e.message || e), [rs.env.PF_CLIENT_SECRET, rs.env.HOLD_AGENT_KEY]) });
+    } finally {
+      if (ws.busy === mine) ws.busy = null;
+      if (restoreHole) restoreHole();
+      release();
+    }
+  }
+
+  app.post("/api/real/run", (req, res) => {
+    const body = req.body === undefined ? {} : req.body;
+    const keys = body && typeof body === "object" && !Array.isArray(body) ? Object.keys(body) : null;
+    if (!keys || keys.some((k) => k !== "case")) return res.status(400).json({ error: "bad_request", message: "body must be {case} or empty" });
+    const caseId = body.case === undefined ? "actsub" : body.case;
+    if (typeof caseId !== "string" || !CASE_IDS.includes(caseId)) return res.status(400).json({ error: "unknown_case", message: `unknown case; one of ${CASE_IDS.join(", ")}` });
+    return executeReal(req, res, { caseId });
+  });
+
+  // The retry of a hold: the same call again with the approval id in the header the door named. The owner approves on their phone or in the console;
+  // the page never approves, and self-approval is impossible by design. A rejected hold is not re-held and this route never loops.
+  app.post("/api/real/hold/retry", (req, res) => {
+    const body = req.body;
+    const keys = body && typeof body === "object" && !Array.isArray(body) ? Object.keys(body) : null;
+    if (!keys || keys.length !== 1 || keys[0] !== "instructionId") return res.status(400).json({ error: "bad_request", message: "body must be exactly {instructionId}" });
+    if (!isApprovalId(body.instructionId)) return res.status(400).json({ error: "bad_approval_id", message: `the approval id must be 1 to 64 letters, digits or _ . : - (sent in the approval header the door names)` });
+    return executeReal(req, res, { caseId: "hold", approvalId: body.instructionId });
   });
 
   app.get("/api/real/last", (req, res) => {
-    res.json({ result: realResult });
+    const ws = wsGet(req.workspace);
+    res.json({ result: ws ? ws.lastReal : null, byCase: ws ? ws.byCase : {} });
   });
 
   // The header's Shelf button and the verification mark ask this lab for the shelf's address. Opened on its own port the lab answers with
@@ -350,7 +440,12 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
   app.get("/api/runs", (req, res) => res.json({ runs: runsOf(req.workspace) }));
 
   app.post("/api/reset", (req, res) => {
-    state.workspaces.delete(req.workspace);
+    const ws = wsGet(req.workspace);
+    if (ws && ws.busy) return sendIn409(res);
+    if (ws) {
+      ws.runs = []; ws.lastReal = null; ws.byCase = {}; ws.retryHeader = null;
+      if (ws.source === "mock") state.workspaces.delete(req.workspace); // Reset keeps the workspace's mode (Real stays Real)
+    }
     res.json({ ok: true });
   });
 
@@ -378,7 +473,8 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
 
 // The server's state, with the runs of one workspace ("default" unless asked).
 export function readState(workspace = DEFAULT_WORKSPACE) {
-  return { source: state.source, runs: runsOf(workspace) };
+  const ws = wsGet(workspace);
+  return { source: ws ? ws.source : "mock", runs: runsOf(workspace) };
 }
 
 // Entry point when run directly (`node server/src/index.js`).

@@ -43,19 +43,19 @@ export const CASES = [
     id: "hold", n: 1, title: "Hold for a human", action: ACTION_UNATTENDED, basis: "simulated",
     summary: "A forbid on mcp:InvokeUnattended with an unless approval_count >= 1 holds the call until a person approves it. The agent retries and the call goes through.",
     source: "console text: the shape is the live HITL policy copy recorded in the full demo app's notes (read from a console on 2026-10-22, not re-run here). SIMULATED in this lab.",
-    real: "Its real counterpart runs on the Privilege AI Policies page of the full demo app (a real door, real tool calls, a real approval in the Privilege console). Not run here."
+    real: "Real mode (owner-gated: a hold door and an agent key in .env) runs its first step on a live door: one call that mints a hold, answered HTTP 403 pending_approval with an instruction id, an expiry and the retry header. A held call answered that way on a real door (another door than this lab's) in the owner's runs of 2026-11-25 to 2026-11-27, and approve-and-retry worked once. The owner approves on their phone or in the console, never this page; the page only retries with the approval id. Mock runs stay simulated. The longer walk-through is the Privilege AI Policies page of the full demo app."
   },
   {
     id: "scope", n: 2, title: "Token-scope gate", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid unless context.token.scopes.contains(\"<scope>\") refuses a token without the scope and lets one with it through.",
-    source: "console text: the shape is the live scope policy copy and the console template \"Restrict a tool to tokens carrying a scope\", recorded in the full demo app's notes (not re-run here). For a PingFederate token, whether its scope reaches context.token.scopes was not tested there (UNVERIFIED). SIMULATED in this lab.",
-    real: "Its real counterpart runs on the PingFederate Token Demo page of the full demo app (a token sent with and without the scope). Not run here."
+    source: "console text: the shape is the live scope policy copy and the console template \"Restrict a tool to tokens carrying a scope\", recorded in the full demo app's notes (not re-run here). For a PingFederate token, its scope does reach context.token.scopes: measured 2026-10-27 on a real door of the previous tenant (one run), not re-run here or on the current tenant (source: the full demo app's notes, part I of the PingFederate token guide). SIMULATED in this lab.",
+    real: "Real mode (owner-gated: PF_SCOPE_ALT in .env, and an Active scope policy on the door) runs it on a live door: a token without the scope and a token with it, against one read-only tool, each token request carrying resource=. Mock runs stay simulated. The longer walk-through is the PingFederate Token Demo page of the full demo app."
   },
   {
     id: "actsub", n: 3, title: "Agent act.sub gate", action: ACTION_INVOKE, basis: "measured once",
     summary: "The measured case. Two tools, one act.sub policy each: the tool whose policy names this agent is allowed, the tool whose policy names a different value is refused.",
     source: "measured: one real agent on a real tenant, 2026-11-16 (the Measured card below). The Cedar lines around the contains(...) test are UNVERIFIED. The extra Candidate scenario is simulated.",
-    real: "Its real counterpart is the read-only probe this lab can now run from the page in owner-gated Real mode (one token, tools/list, CountTool, ListIndexTool), which reproduced the measured table on 2026-11-16. Not run in Mock."
+    real: "Its real counterpart is the read-only run this lab does from the page in owner-gated Real mode (one token, tools/list, CountTool, ListIndexTool), the shape that reproduced the measured table on 2026-11-16. The current tenant's door and policies have to be re-checked by that run. Not run in Mock."
   },
   {
     id: "stepup", n: 4, title: "Approver PingID step-up", action: ACTION_UNATTENDED, basis: "simulated (approval leg measured separately)",
@@ -85,7 +85,7 @@ export const CASES = [
     id: "block", n: 8, title: "Block a tool outright", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid with no unless clause: the tool is refused for every token, whatever it carries, while other tools on the same door are served. The kill switch for one tool.",
     source: "UNVERIFIED: the forbid line is the same as the other shapes; a policy with no unless clause was not run here or on a real door.",
-    real: "Not run for real here."
+    real: "Real mode (owner-gated: an Active block policy on ClusterHealthTool, or on the tool BLOCK_TOOL names in .env, which must not be another real case's tool) runs the blocked tool and a control tool (CountTool) on a live door. Whether the door's grant permits ClusterHealthTool is UNVERIFIED: a refusal at the grant is reported as such. The reply wording of a block was not captured before. Mock runs stay simulated."
   },
   {
     id: "layered", n: 9, title: "Layered policies", action: ACTION_INVOKE, basis: "simulated",
@@ -297,12 +297,12 @@ export const SCENARIOS = scenariosForPack(DEFAULT_PACK);
 export const CASE_IDS = CASES.map((c) => c.id);
 
 export const MOCK_NOTE =
-  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Only the act.sub case has a result measured on a real tenant; every other case is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step: the step-up factor itself is measured (2026-11-18 enrolment + sign-in chain), the composition with a real Privilege hold is not.";
+  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Every mock run is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step and is simulated here: a real PingID enrolment and sign-in chain was recorded once on 2026-11-18, outside this lab and not re-run here, and its composition with a real Privilege hold is not tested.";
 
 // Static evidence for the act.sub case. It is NOT produced by a mock run and is shown apart from them, labelled with its date.
 export const EVIDENCE = {
   label: "Measured on a real tenant 2026-11-16",
-  setup: "A real Privilege tenant, a real PingFederate token (act as an OBJECT {\"sub\": \"<agent>\"}), two ACTIVE policies on one door. The ids on this page are examples. The same three rows were then reproduced by cedar-act-sub-LAB's own probe (npm run real in that lab) in one run per state, on the same day. Only the act.sub case (case 3) has a measured result; the hold and scope cases are simulated.",
+  setup: "A real Privilege tenant, a real PingFederate token (act as an OBJECT {\"sub\": \"<agent>\"}), two ACTIVE policies on one door. The ids on this page are examples. The same three rows were then reproduced by cedar-act-sub-LAB's own probe (npm run real in that lab) in one run per state, on the same day. This card is the act.sub case's record (case 3). The scope case was seen once on the previous tenant (2026-10-27, one run, not re-run on the current tenant) and a real hold answered HTTP 403 pending_approval on another door (2026-11-25 to 27, approve-and-retry once); neither is shown on this card, and the mock runs of the hold and scope cases are simulated.",
   cedar: [
     "@reason(\"<Tool> requires act.sub to be <agent>\")",
     "forbid (principal, action == Action::\"mcp:Invoke\", resource == Tool::\"<Tool>\")",
@@ -325,14 +325,14 @@ export const EVIDENCE = {
     "The no-token wording on the real door.",
     "A Candidate policy not being enforced: console documentation, not re-run.",
     "Whether the real door matches act.sub exactly, by substring or by set membership: only a policy naming a different value was refused, so 'agent-client' against 'agent-client-example' was never tried.",
-    "The hold-for-a-human and token-scope cases of this lab: they are simulated here, and nothing on this card is about them."
+    "The hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated, and nothing on this card is about them. Each now has a Real counterpart (owner-gated), and their one-off real observations are dated, not re-run or shown here: scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval on another door (2026-11-25 to 27, approve-and-retry seen once)."
   ],
   alsoTrue: [
     "UNVERIFIED, not tested here: the act.sub template's rule is a .contains() test on the claim, not a pattern. The mock compares exactly (an equal string or a list member).",
     "UNVERIFIED, per the Privilege console documentation and not re-run here: a Candidate policy is not enforced, only Active is."
   ],
   command: "npm run real",
-  commandNote: "Real is owner-gated in this lab: with a valid local .env (the same five values cedar-act-sub-LAB's probe reads) the page runs the same read-only probe — it mints a client-credentials token and calls tools/list, CountTool and ListIndexTool; it never creates or deletes policies. Without a .env this server never calls out. The probe shape was run against a real PingFederate and door on 2026-11-16 in three states (no policy, two Active policies, policies deleted) and reproduced the three rows of the table above. To see hold and scope policies on a live door, use the Privilege AI Policies and PingFederate Token Demo pages of the full demo app.",
+  commandNote: "Real is owner-gated in this lab: with a valid local .env (the five values cedar-act-sub-LAB's probe reads, plus optional keys for the scope, block and hold cases) the page runs read-only calls on the live door: for act.sub it mints a client-credentials token and calls tools/list, CountTool and ListIndexTool; it never creates or deletes policies. Without a .env this server never calls out. The act.sub probe shape was run against a real PingFederate and door on 2026-11-16 in three states (no policy, two Active policies, policies deleted) and reproduced the three rows of the table above. A Real run on the current tenant is a new observation, shown as matches or does not match what its case expects. The step-up, claims, user, group and layered cases stay simulated.",
   stepUp: {
     label: "Measured: PingID enrolment + step-up 2026-11-18",
     setup: "A real PingOne environment with the Multi_Factor sign-on policy (PINGID_AUTHENTICATION action) assigned to an application. Two persona users, each enrolled at sign-in: password accepted, then the Welcome-to-PingID screen with a QR code and a manual pairing key; both devices read back PINGID_MOBILE / ACTIVE by API (worker token, p1:read:device). The ids here are examples.",

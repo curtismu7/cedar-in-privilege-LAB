@@ -46,7 +46,7 @@ try {
 
   const run = async (scenario) => (await post("/api/run", { scenario })).json();
   const held = await run("hold-1-held");
-  ok("case 1: an unattended call with no approval is HELD (HTTP 202, simulated), with an approval id", held.calls[0].verdict === "held" && held.calls[0].http === 202 && /approval-example-1/.test(held.calls[0].reason));
+  ok("case 1: an unattended call with no approval is HELD (HTTP 403 pending_approval, simulated), with an approval id", held.calls[0].verdict === "held" && held.calls[0].http === 403 && /approval-example-1/.test(held.calls[0].reason));
   const retried = await run("hold-2-approve");
   ok("case 1: held, approved, retried: held then approved then allowed", retried.calls.map((c) => c.verdict).join() === "held,approved,allowed");
 

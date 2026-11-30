@@ -1,11 +1,12 @@
 // Rule 2 (simulation honesty): the words the sibling lab's review refused must not come back in any text this lab ships, and every claim is
-// labelled measured / console text / UNVERIFIED / simulated. Only the act.sub case has a measured result, from one real agent.
+// labelled measured / console text / UNVERIFIED / simulated. What was measured is ONE honest statement (SHORT_HONEST below), the same everywhere:
+// act.sub on a real tenant (2026-11-16, one agent, one run), scope once on the previous tenant (2026-10-27, not re-run), a real hold's 403 (2026-11-25 to 27).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CASES, SCENARIOS, EVIDENCE } from "../server/src/scenarios.js";
+import { CASES, SCENARIOS, EVIDENCE, MOCK_NOTE } from "../server/src/scenarios.js";
 import { GUIDE, IS_IS_NOT, LABELS } from "../server/src/guide.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,7 +30,7 @@ const BANNED = [
   [/\bWhat Privilege did\b|Real mode shows the actual gateway/, "the trace panel's default wording, wrong over a mock"],
   [/Press Run\b/, "there is no Run button"],
   [/only narrows|narrows only/i, "'only narrows' stated as fact; the page labels narrowing-only UNVERIFIED (F05)"],
-  [/measured the hold|hold (was|is) measured|scope (was|is) measured|measured (hold|scope)/i, "the hold and scope cases are simulated, never measured"]
+  [/measured the hold|hold (was|is) measured|scope (was|is) measured|measured (hold|scope)/i, "a mock run of the hold or scope case is simulated; their dated one-off observations are stated only in the one honest statement"]
 ];
 
 for (const file of FILES) {
@@ -93,7 +94,8 @@ test("the hold and scope cases are simulated end to end: basis, case source and 
     assert.match(c.source, /SIMULATED/);
     assert.match(c.source, /not re-run here/);
     assert.match(c.real, /full demo app/);
-    assert.match(c.real, /Not run here/);
+    assert.match(c.real, /Real mode \(owner-gated/);
+    assert.match(c.real, /Mock runs stay simulated/);
     assert.doesNotMatch(JSON.stringify(c), AFFIRMS_MEASURED, `${id} case text`);
     for (const s of SCENARIOS.filter((x) => x.case === id)) {
       assert.equal(s.basis, "simulated", s.id);
@@ -105,14 +107,21 @@ test("the hold and scope cases are simulated end to end: basis, case source and 
   assert.match(act.source, /UNVERIFIED/);
 });
 
-test("the scope case admits that a PingFederate token's scope reaching the policy was not tested", () => {
-  assert.match(CASES.find((c) => c.id === "scope").source, /whether its scope reaches context\.token\.scopes was not tested there \(UNVERIFIED\)/);
+// 2026-11-29: the old line said whether a PingFederate token's scope reaches context.token.scopes was not tested. It was: one run on the previous
+// tenant, 2026-10-27 (the full demo app's notes, part I of the PingFederate token guide). The mock run of the case stays simulated.
+test("the scope case states the one dated observation that a PingFederate token's scope reaches the policy, on the previous tenant, and that the mock stays simulated", () => {
+  const c = CASES.find((x) => x.id === "scope");
+  assert.match(c.source, /its scope does reach context\.token\.scopes: measured 2026-10-27 on a real door of the previous tenant \(one run\), not re-run here or on the current tenant/);
+  assert.match(c.source, /SIMULATED in this lab/);
+  assert.equal(c.basis, "simulated");
 });
 
-test("the hold's reply and the unattended action are labelled UNVERIFIED wherever the page describes them", () => {
+test("the hold's mock reply is HTTP 403 pending_approval and labelled simulated; the unattended action stays UNVERIFIED", () => {
   assert.match(SCENARIOS.find((s) => s.id === "hold-1-held").what, /how the real gateway tells an unattended call apart was not measured, UNVERIFIED/);
   const cedar = read("server/src/cedar.js");
-  assert.match(cedar, /simulated reply: the status and body of a real hold were not captured here, UNVERIFIED/);
+  assert.match(cedar, /simulated reply: the status is the one a real hold answered with on another door, 403 pending_approval; the body is this lab's own shape, UNVERIFIED for this door/);
+  assert.doesNotMatch(cedar, /HTTP 202|http: 202/, "the mock hold is not HTTP 202: a real hold answered 403");
+  for (const f of ["README.md", "docs/talk-track.md", "video/captions.md"]) assert.doesNotMatch(read(f), /HTTP 202/, f);
 });
 
 test("every statement in the guide and the IS / IS NOT panel has a label, and the measured ones are the ones with a measured source", () => {
@@ -123,9 +132,9 @@ test("every statement in the guide and the IS / IS NOT panel has a label, and th
   for (const i of items.filter((x) => x.label === "UNVERIFIED")) assert.doesNotMatch(i.text, /\bwas measured\b(?! was not| not)/, i.text);
 });
 
-test("the evidence says only the act.sub case was measured, and lists the hold and scope cases as not measured", () => {
-  assert.match(EVIDENCE.setup, /Only the act\.sub case \(case 3\) has a measured result; the hold and scope cases are simulated/);
-  assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: they are simulated here/.test(t)));
+test("the evidence card is the act.sub record, names the scope and hold observations as not on it, and lists the hold and scope cases as not measured here", () => {
+  assert.match(EVIDENCE.setup, /This card is the act\.sub case's record \(case 3\)\. The scope case was seen once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27, approve-and-retry once\); neither is shown on this card, and the mock runs of the hold and scope cases are simulated/);
+  assert.ok(EVIDENCE.notMeasured.some((t) => /hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated/.test(t)));
   assert.ok(EVIDENCE.notMeasured.some((t) => /second real agent/.test(t)));
   assert.match(EVIDENCE.wire, /HTTP status of a real policy refusal was not tested/);
 });
@@ -158,26 +167,34 @@ test("the page says plainly the evaluator is not a Cedar engine and decides noth
   assert.match(mock, /decides nothing real/);
 });
 
-test("the Real line of the mode modal says only the act.sub probe is real, only on the button, and that every other case is still simulated", () => {
+test("the Real line of the mode modal says what the Real run panel calls (scope, act.sub, block, hold) and what stays simulated, never the old act.sub-only line, and carries no measured statement", () => {
   const real = modeLine("real");
-  assert.match(real, /Only the act\.sub probe is real/);
-  assert.match(real, /only when you press Run the real probe/);
-  assert.match(real, /every other case is still simulated/);
+  assert.match(real, /scope, act\.sub and block cases \(read-only calls\)/);
+  assert.match(real, /hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
+  assert.match(real, /Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons/);
   assert.match(real, /not a Cedar engine/);
   assert.match(real, /decides nothing real/);
-  // The panel's own button and wording are what the line names.
-  assert.match(shown("web/src/RealRunPanel.jsx"), /Run the real probe/);
-  assert.match(shown("web/src/RealRunPanel.jsx"), /the only one of this lab's cases with a real counterpart/);
+  assert.doesNotMatch(real, /Only the act\.sub probe is real|only when you press Run the real probe/i);
+  assert.doesNotMatch(real, /Measured:/);
+  assert.doesNotMatch(modeLine("mock"), /Measured:/);
+  // No shipped text may say the old act.sub-only line.
+  for (const f of ["web/src/App.jsx", "web/src/RealRunPanel.jsx", "web/src/helpContent.js", "docs/talk-track.md", "README.md", "video/captions.md"]) {
+    assert.doesNotMatch(shown(f), /Only the act\.sub probe is real/i, f);
+  }
 });
 
-test("Real is described as owner-gated with a .env, the probe's read-only shape, and the hold/scope live counterparts, in plain text", () => {
+test("Real is described as owner-gated with a .env, which cases are real, and which stay simulated, in plain text", () => {
   const idx = shown("server/src/index.js");
   assert.match(idx, /Real is owner-gated/);
-  assert.match(idx, /the server never calls out without it/);
-  assert.match(idx, /Privilege AI Policies and PingFederate Token Demo pages of the full demo app/);
+  assert.match(idx, /The server never calls out without it/);
+  assert.match(idx, /act\.sub, scope and block cases, and the first step of the hold case/);
+  assert.match(idx, /the page never does/);
+  assert.match(idx, /step-up, claims, user, group and layered cases stay simulated/);
   assert.match(shown("README.md"), /Real is owner-gated/);
-  assert.match(shown("README.md"), /netguard hole scoped to exactly the two/);
-  assert.match(shown("docs/talk-track.md"), /Real runs the same read-only probe/);
+  assert.match(shown("README.md"), /netguard hole scoped to exactly the hosts that `\.env` names for the case/);
+  assert.match(shown("README.md"), /never a pass banner/);
+  assert.match(shown("docs/talk-track.md"), /four cases: act\.sub, scope and block \(Real\), and the first step of the hold \(Real, owner completes/);
+  assert.match(shown("docs/talk-track.md"), /one observation/);
 });
 
 // F05, tightened 2026-11-28: narrowing only, not a grant, not the RequiredClaims gate and not a regex engine were UNVERIFIED claims that no one
@@ -199,4 +216,82 @@ test("no measured statement and no diagram text says the refusal message names t
   assert.doesNotMatch(diagram, NAMES);
   assert.match(diagram, /the message carries the policy's reason/);
   assert.match(GUIDE.steps[7].notes.find((n) => /-32600/.test(n.text)).text, /message carried the policy's reason \(the tool and the required act\.sub value; one real agent, one run\)/);
+});
+
+// 2026-11-29, the web side of Real: a verdict is "matches" or "does not match", never a pass banner; the real trace says its decisions are
+// observed or inferred and never "checked"; the real bearer is a label, never drawn; and a simulated case is labelled with its reason.
+test("the Real run panel never shows a pass banner or a bearer value, and the real trace says observed or inferred, never checked", () => {
+  for (const f of ["web/src/RealRunPanel.jsx", "web/src/realKinds.js", "web/src/App.jsx", "web/src/LabTrace.jsx"]) {
+    assert.doesNotMatch(shown(f), /\bPASS(ED)?\b|\bpassed\b|all checks|✓|✔/, `${f}: a pass banner`);
+  }
+  const lab = read("web/src/LabTrace.jsx");
+  const real = lab.slice(lab.indexOf("REAL_TRACE_TITLE"), lab.indexOf("export const TRACE_HOT"));
+  assert.match(real, /What the real door answered/);
+  assert.match(real, /observed/);
+  assert.match(real, /inferred/);
+  assert.doesNotMatch(real, /\bchecked\b/i);
+  assert.doesNotMatch(shown("web/src/RealRunPanel.jsx"), /tokenShown|result\.token\b|\.accessToken|\.access_token/, "the page must not read a bearer value");
+});
+
+test("Real mode says plainly which cases stay simulated and that the page never approves a hold", () => {
+  const kinds = shown("web/src/realKinds.js");
+  assert.match(kinds, /Real \(owner completes\)/);
+  assert.match(kinds, /never on this page/);
+  assert.match(shown("web/src/App.jsx"), /Real: calling a live door for the scope, act\.sub and block cases \(read-only\)/);
+  assert.match(shown("web/src/App.jsx"), /this page never approves\)\. Step-up, claims, user, group and layered stay simulated/);
+  assert.match(shown("web/src/RealRunPanel.jsx"), /This page never approves/);
+});
+
+// W1 (2026-11-29): the page said "only the act.sub case has a measured result" while the scope case card said it was measured on 2026-10-27 on the
+// previous tenant. ONE honest statement now stands on every surface: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the
+// previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25
+// to 27, approve-and-retry seen once); everything else simulated or console text. No "only act.sub" wording may come back anywhere.
+const SHORT_HONEST = "Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.";
+const ONLY_ACTSUB = /only (?:the )?act\.sub|only case 3|only act\.sub|act\.sub only case|only one case has a (?:measured )?result|only the act\.sub case/i;
+
+test("W1: the one honest statement of what was measured stands on every surface", () => {
+  for (const f of ["docs/talk-track.md", "content-pack.json", "web/src/App.jsx", "web/src/helpContent.js", "web/src/ScenarioPicker.jsx", "server/src/scenarios.js", "web/src/diagram-data.js"]) {
+    assert.ok(shown(f).replace(/\s+/g, " ").includes(SHORT_HONEST), `${f} lacks the one honest statement`);
+  }
+  assert.ok(shown("web/src/App.jsx").replace(/\s+/g, " ").split(SHORT_HONEST).length - 1 >= 2, "the Agent run intro and the Tour intro both say it");
+  assert.match(read("README.md"), /\*\*act\.sub\*\*, on a real tenant on 2026-11-16, one real agent, two Active policies, one refusal, one run\. \*\*Scope\*\*, once on the previous tenant on 2026-10-27 .*not re-run on the current tenant.*\*\*Hold\*\*: a real hold answered HTTP 403 `pending_approval` on another door of our tenant on 2026-11-25 to 27, and approve-and-retry worked once/);
+  assert.match(read("video/captions.md"), /Measured on a real tenant: act\.sub \(2026-11-16, one agent, one run\)\. Scope was seen once on the previous tenant \(2026-10-27, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27\)\. Everything else is simulated or console text\./);
+  assert.match(shown("web/src/App.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
+  assert.match(shown("web/src/LabTrace.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
+  assert.match(read("docs/shelf-entry.json"), /act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27\); a real hold's 403 on another door \(2026-11-25 to 27\)/);
+  assert.match(read("CLAUDE.md"), /scope once on the previous tenant, 2026-10-27, one run, not re-run on the current tenant/);
+});
+
+test("W1: no 'only the act.sub case is measured' wording is left anywhere a viewer or an agent reads", () => {
+  // The vendored studio JSON is excluded: its lede still holds the old sentence, which web/src/diagram-data.js ledeOf() replaces on the page (flowsim.test.jsx).
+  const files = [...FILES.filter((f) => !f.includes("studio-data")), "video/captions.md", "docs/talk-track.md", "web/src/LabTrace.jsx", "web/src/RunResult.jsx", "web/src/Evidence.jsx", "server/src/stories.js"];
+  for (const f of new Set(files)) {
+    const m = shown(f).match(ONLY_ACTSUB);
+    assert.equal(m, null, `${f} still says ${JSON.stringify(m && m[0])}`);
+  }
+});
+
+test("W1: the scope and hold cases do not say the observation is untested (it was seen once), and say the mock run is simulated", () => {
+  const UNTESTED = /scope reaches the policy was not tested|scope reaches the policy was not tested there|whether its scope reaches the policy was not tested/i;
+  for (const f of ["README.md", "docs/talk-track.md", "content-pack.json", "video/captions.md", "server/src/scenarios.js", "server/src/guide.js"]) assert.doesNotMatch(read(f), UNTESTED, f);
+  for (const f of ["README.md", "docs/talk-track.md", "video/captions.md"]) assert.match(read(f), /scope reaching the policy was seen once on the previous tenant|scope reaches the policy was seen once|scope reaching the policy was observed once|scope reaches the policy \(one run/i, f);
+});
+
+// L3 (2026-11-29): the Measured tab's not-measured list still said the hold and scope cases "are simulated here" although they now have Real
+// counterparts, and the mock note called the step-up factor "measured", against the one honest statement. The Measured tab text is pinned here.
+test("L3: the Measured tab says the hold and scope MOCK runs stay simulated, names their Real counterparts and dated observations, and never calls the step-up measured", () => {
+  const line = EVIDENCE.notMeasured.find((t) => /hold-for-a-human and token-scope cases of this lab/.test(t));
+  assert.ok(line, "the hold/scope line exists");
+  assert.doesNotMatch(line, /are simulated here/);
+  assert.match(line, /their MOCK runs here stay simulated/);
+  assert.match(line, /Real counterpart/);
+  assert.match(line, /scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\)/);
+  assert.match(line, /a real hold's HTTP 403 pending_approval on another door \(2026-11-25 to 27, approve-and-retry seen once\)/);
+  assert.match(line, /nothing on this card is about them/);
+  assert.ok(MOCK_NOTE.includes(SHORT_HONEST), "the mock note carries the one honest statement");
+  assert.doesNotMatch(MOCK_NOTE, /step-up factor itself is measured|factor itself is measured/);
+  assert.match(MOCK_NOTE, /PingID step-up \(case 4\) is a mock gate/);
+  assert.match(MOCK_NOTE, /simulated here/);
+  assert.match(MOCK_NOTE, /not tested/);
+  for (const t of EVIDENCE.notMeasured) assert.doesNotMatch(t, /\bare simulated here\b/, t);
 });

@@ -34,7 +34,13 @@ const catalog = (pack = "airlines") => ({
   isIsNot: IS_IS_NOT,
   evidence: EVIDENCE
 });
-const REAL_REASON = "Real is owner-gated: with a valid local .env the page runs the read-only probe for the act.sub case (the server never calls out without it; a run is the four read-only POSTs npm run real makes). The hold and scope cases stay simulated: to see hold and scope policies on a live door use the Privilege AI Policies and PingFederate Token Demo pages of the full demo app.";
+const REAL_REASON = "Real is owner-gated: with a valid local .env the page runs read-only calls on the live door for the act.sub, scope and block cases, and the first step of the hold case (one call that mints a hold; the owner approves on their phone or in the console, the page never does). The server never calls out without it. The step-up, claims, user, group and layered cases stay simulated, each with the reason and the owner action that would unlock it.";
+// What GET /api/info lists per case when Real is unavailable: the kind never changes, only whether it can run.
+const KINDS = { hold: "owner-completes", scope: "real", actsub: "real", block: "real" };
+const infoCases = (available = false) => CASES.map((c) => {
+  const real = KINDS[c.id] || "simulated";
+  return { id: c.id, n: c.n, title: c.title, real, label: real, available: real !== "simulated" && available, reason: real === "simulated" ? `Simulated: ${c.id} has no real counterpart yet. Owner action: example.` : available ? null : "Real needs a local .env this server can use (example)." };
+});
 const j = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
 // `fail`: (path) => undefined | "reject" | { status, html: true }
@@ -47,7 +53,7 @@ function mockFetch({ fail = () => undefined, source = "mock" } = {}) {
     if (f === "reject") return Promise.reject(new TypeError("Failed to fetch"));
     if (f && f.html) return Promise.resolve({ ok: false, status: f.status, json: () => Promise.reject(new SyntaxError("<html")) });
     if (path.startsWith("/api/catalog")) return j(catalog(new URL(path, "http://x").searchParams.get("pack") || "airlines"));
-    if (path === "/api/info") return j({ source, realAvailable: source === "real", realReason: REAL_REASON });
+    if (path === "/api/info") return j({ source, realAvailable: source === "real", realReason: REAL_REASON, runInProgress: false, realBusy: false, cases: infoCases(source === "real") });
     if (path === "/api/run") return j(runScenario(SCENARIOS.find((s) => s.id === JSON.parse(opts.body).scenario)));
     if (path === "/api/agent/ask") {
       const b = JSON.parse(opts.body);
@@ -94,19 +100,36 @@ describe("the page", () => {
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("the modal says REAL, that only the act.sub probe is real (on the button) and that every other case stays simulated, when the lab runs in Real", async () => {
+  it("the modal says REAL, what the Real run panel calls (scope, act.sub, block, hold) and what stays simulated, when the lab runs in Real, and never the old act.sub-only line", async () => {
     mockFetch({ source: "real" });
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
     const text = screen.getByTestId("mode-modal").textContent;
     expect(text).toMatch(/REAL/);
-    expect(text).toMatch(/Only the act\.sub probe is real, and only when you press Run the real probe/);
-    expect(text).toMatch(/every other case is still simulated/);
-    expect(text).not.toMatch(/hold and scope/i);
+    expect(text).toMatch(/scope, act\.sub and block cases \(read-only calls\)/);
+    expect(text).toMatch(/hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
+    expect(text).toMatch(/Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons/);
+    expect(text).not.toMatch(/Only the act\.sub probe is real/i);
+    expect(text).not.toMatch(/Measured:/);
     const hint = screen.getByTestId("real-on-hint").textContent;
-    expect(hint).toMatch(/only the act\.sub probe is real, and only when you press Run the real probe/);
-    expect(hint).toMatch(/Every other case is still simulated/);
-    expect(hint).not.toMatch(/hold and scope/i);
+    expect(hint).toMatch(/scope, act\.sub and block cases \(read-only\)/);
+    expect(hint).toMatch(/the hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
+    expect(hint).toMatch(/stay simulated, and so do the scenario buttons/);
+    expect(hint).not.toMatch(/Only the act\.sub probe is real/i);
+  });
+
+  it("the Mock modal is short (no measured statement); the page body carries the one honest measured statement and no banner remains", async () => {
+    mockFetch();
+    render(<App />);
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal.textContent).toMatch(/Nothing leaves this machine/);
+    expect(modal.textContent).not.toMatch(/Measured:/);
+    expect(modal.textContent).not.toMatch(/Only the act\.sub probe is real/i);
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
+    const intro = await screen.findByTestId("intro");
+    expect(intro.textContent).toMatch(/Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\); a real hold's HTTP 403 pending_approval reply on another door \(2026-11-25 to 27/);
+    expect(intro.textContent).toMatch(/Everything else is simulated or console text/);
+    expect(document.querySelector(".banner")).toBeNull();
   });
 
   it("shows no modal until /api/info has answered, so a Real lab never flashes MOCK, and none when it fails", async () => {
@@ -142,7 +165,7 @@ describe("the page", () => {
     for (const id of ["mode-select", "theme-select", "presenter", "reset"]) expect(within(menu).getByTestId(id)).toBeTruthy();
   });
 
-  it("the Real option is disabled with a visible reason that names the .env gate and the simulated hold/scope cases; Mock is the pressed value", async () => {
+  it("the Real option is disabled with a visible reason that names the .env gate and the cases that stay simulated; Mock is the pressed value", async () => {
     mockFetch();
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(true));
@@ -150,7 +173,7 @@ describe("the page", () => {
     expect(screen.getByTestId("mode-select").value).toBe("mock");
     const reason = screen.getByTestId("real-reason");
     expect(reason.textContent).toMatch(/Real needs the owner's local \.env/);
-    expect(reason.textContent).toMatch(/read-only probe/);
+    expect(reason.textContent).toMatch(/read-only calls on a live door/);
     // The link to the reason is set in an effect after the render that disables the button, so wait for it rather than read it at once.
     await waitFor(() => expect(screen.getByTestId("mode-select").getAttribute("aria-describedby")).toBe("real-reason"));
   });
@@ -190,12 +213,14 @@ describe("the page", () => {
     expect(names("hold")).toEqual(["Hold: no approval yet", "Hold, approve, retry"]);
     expect(names("scope")).toEqual(["Token without the scope", "Token with the scope"]);
     expect(names("actsub")).toEqual(["No policy: baseline", "Two policies, same token", "Candidate state"]);
-    expect(screen.getByTestId("case-basis-hold").textContent).toBe("simulated here");
-    expect(screen.getByTestId("case-basis-scope").textContent).toBe("simulated here");
+    // /api/info names hold and scope as having a real counterpart, so their basis chip says the MOCK run is the simulated part (W2)
+    expect(screen.getByTestId("case-basis-hold").textContent).toBe("mock run: simulated");
+    expect(screen.getByTestId("case-basis-scope").textContent).toBe("mock run: simulated");
     expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/console text/);
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/SIMULATED/);
-    expect(screen.getByTestId("case-source-scope").textContent).toMatch(/UNVERIFIED/);
+    expect(screen.getByTestId("case-source-scope").textContent).toMatch(/2026-10-27/);
+    expect(screen.getByTestId("case-source-scope").textContent).toMatch(/SIMULATED/);
     expect(screen.getByTestId("case-source-actsub").textContent).toMatch(/measured: one real agent/);
     expect(screen.getByTestId("case-real-hold").textContent).toMatch(/Privilege AI Policies page of the full demo app/);
     expect(screen.getByTestId("case-real-scope").textContent).toMatch(/PingFederate Token Demo page of the full demo app/);
@@ -223,7 +248,7 @@ describe("the page", () => {
     await pick("Hold: no approval yet");
     await ran();
     expect(screen.getByTestId("verdict-0").textContent).toBe("HELD");
-    expect(screen.getByTestId("reason-0").textContent).toMatch(/^HTTP 202 held for a human: SearchIndexTool needs a human approval \(approval id approval-example-1, approver approver-example\) \(simulated reply/);
+    expect(screen.getByTestId("reason-0").textContent).toMatch(/^HTTP 403 held for a human: SearchIndexTool needs a human approval \(approval id approval-example-1, approver approver-example\) \(simulated reply/);
     expect(screen.getByTestId("cedar-cedar-hold-search").textContent).toContain('action == Action::"mcp:InvokeUnattended"');
     expect(screen.getByTestId("cedar-cedar-hold-search").textContent).toContain("unless { context has approval_count && context.approval_count >= 1 };");
     const panel = screen.getByTestId("gateway-trace");
@@ -273,7 +298,7 @@ describe("the page", () => {
     const panel = screen.getByTestId("gateway-trace");
     expect(panel).toHaveTextContent(/Agent calls the door: tools\/call CountTool \(mcp:Invoke\)/);
     expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/Simulated/);
-    expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/covers the act\.sub case only/);
+    expect(screen.getByTestId("gateway-trace-basis")).toHaveTextContent(/the measured card further down is the act\.sub record from a real tenant \(2026-11-16\)/);
     expect(screen.getByTestId("policy-provenance").textContent).toMatch(/Hold: the shape of the live HITL policy copy/);
     expect(screen.getByTestId("policy-provenance").textContent).toMatch(/UNVERIFIED against the tenant/);
     await pick("Candidate state");
@@ -509,7 +534,7 @@ describe("Evidence", () => {
     expect(rows[2].textContent).toMatch(/refused: action denied by policy: ListIndexTool requires act\.sub to be agent-b-example/);
     expect(screen.getByTestId("not-measured").textContent).toMatch(/second real agent/);
     expect(screen.getByTestId("not-measured").textContent).toMatch(/TEXT "\{\}"/);
-    expect(screen.getByTestId("not-measured").textContent).toMatch(/hold-for-a-human and token-scope cases of this lab: they are simulated here/);
+    expect(screen.getByTestId("not-measured").textContent).toMatch(/hold-for-a-human and token-scope cases of this lab: their MOCK runs here stay simulated/);
     expect(screen.getByTestId("also-true").textContent).toMatch(/not a pattern/);
     expect(screen.getByTestId("evidence-cedar").textContent).toBe(EVIDENCE.cedar);
   });
@@ -551,7 +576,7 @@ describe("ScenarioPicker", () => {
     const { rerender } = render(<ScenarioPicker cases={CASES} scenarios={scenarios} active={null} onSelect={() => {}} />);
     expect(visible()).toEqual([CASES[0].id]);
     const select = screen.getByTestId("case-select");
-    expect([...select.options].map((o) => o.textContent)).toEqual(CASES.map((c) => `${c.n}. ${c.title}`));
+    expect([...select.options].map((o) => o.textContent)).toEqual(CASES.map((c) => `${c.n}. ${c.title}`));   // no labels before /api/info has said which kind each case is
     fireEvent.change(select, { target: { value: "actsub" } });
     expect(visible()).toEqual(["actsub"]);
     expect(select.value).toBe("actsub");

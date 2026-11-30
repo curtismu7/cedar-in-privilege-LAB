@@ -108,6 +108,8 @@ export function installNetguard() {
       extraAllow.add(predicate);
       return () => extraAllow.delete(predicate);
     },
+    // How many scoped holes are open right now (0 when no real run is in flight): a test and the run's own check read it.
+    allowlistSize: () => extraAllow.size,
     restore() {
       for (const [holder, name, orig] of savedResolvers) holder[name] = orig;
       dns.promises.lookup = real.plookup; dns.lookupService = real.lookupService; dns.promises.lookupService = real.plookupService;
