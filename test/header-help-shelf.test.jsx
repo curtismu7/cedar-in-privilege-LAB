@@ -50,7 +50,7 @@ describe("Help", () => {
     const menu = within(await screen.findByTestId("top-menu"));
     const help = menu.getByTestId("help-link");
     expect(help.tagName).toBe("BUTTON");
-    expect(help).toHaveTextContent("Help");
+    expect(help).toHaveAttribute("aria-label", "Help");
     expect(screen.queryByTestId("help-dialog")).toBeNull();
     fireEvent.click(help);
     const dialog = await screen.findByTestId("help-dialog");

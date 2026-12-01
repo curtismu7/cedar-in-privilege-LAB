@@ -111,13 +111,13 @@ export default function App() {
   const realOff = info.data ? info.data.realAvailable === false : false;
   const realCases = (info.data && info.data.cases) || null;
   const shownInfo = (realCases && shownCase && realCases.find((c) => c.id === shownCase)) || null;
-  // The shared TopMenu (byte-pinned) draws the Mode select without a way to describe it, so the visible reason is linked to it here.
+  // The shared TopMenu (byte-pinned) draws the Mode segmented control; the visible reason is linked to the Mock button here.
   useEffect(() => {
-    const select = modeBox.current && modeBox.current.querySelector('[data-testid="mode-select"]');
-    if (!select) return undefined;
-    if (realOff) select.setAttribute("aria-describedby", "real-reason");
-    else select.removeAttribute("aria-describedby");
-    return () => select.removeAttribute("aria-describedby");
+    const mock = modeBox.current && modeBox.current.querySelector('[data-testid="mode-mock"]');
+    if (!mock) return undefined;
+    if (realOff) mock.setAttribute("aria-describedby", "real-reason");
+    else mock.removeAttribute("aria-describedby");
+    return () => mock.removeAttribute("aria-describedby");
   }, [realOff]);
 
   // Rule 19: the toggle posts the mode, then reloads all data. Real answers 409 when it is unavailable (see the reason in the toggle) and both
