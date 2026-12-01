@@ -41,7 +41,7 @@ const typeAndSend = (text) => {
 };
 const lastAnswer = () => screen.getAllByTestId("turn-answer-text").at(-1).textContent;
 // The verdict banner (the vendored step detail also uses the test id "decision" for a hop's own decision).
-const banner = () => document.querySelector(".decision.card");
+const banner = () => document.querySelector("[data-testid=verdict-banner]");
 const said = (re) => waitFor(() => expect(lastAnswer()).toMatch(re), { timeout: 8000 });
 const drawn = () => waitFor(() => expect(screen.getByTestId("run-calls")).toBeTruthy(), { timeout: 8000 });
 

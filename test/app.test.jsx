@@ -162,46 +162,48 @@ describe("the page", () => {
     render(<App />);
     const menu = await screen.findByTestId("top-menu");
     expect(menu.closest("header.shell-bar")).not.toBeNull();
-    for (const id of ["mode-select", "theme-select", "presenter", "reset"]) expect(within(menu).getByTestId(id)).toBeTruthy();
+    for (const id of ["mode-seg", "view-menu", "presenter", "reset"]) expect(within(menu).getByTestId(id)).toBeTruthy();
   });
 
   it("the Real option is disabled with a visible reason that names the .env gate and the cases that stay simulated; Mock is the pressed value", async () => {
     mockFetch();
     render(<App />);
-    await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).toBe("true"));
     expect(screen.getByTestId("mode-real").title).toBe(REAL_REASON);
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
+    expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     const reason = screen.getByTestId("real-reason");
     expect(reason.textContent).toMatch(/Real needs the owner's local \.env/);
     expect(reason.textContent).toMatch(/read-only calls on a live door/);
     // The link to the reason is set in an effect after the render that disables the button, so wait for it rather than read it at once.
-    await waitFor(() => expect(screen.getByTestId("mode-select").getAttribute("aria-describedby")).toBe("real-reason"));
+    await waitFor(() => expect(screen.getByTestId("mode-mock").getAttribute("aria-describedby")).toBe("real-reason"));
   });
 
-  it("the toggle posts the mode: Real answers 409 and nothing changes, Mock answers 200 and reloads the data", async () => {
+  it("the toggle posts the mode: Real refused when unavailable (no post, nothing reloads) and the header stays Mock", async () => {
     const calls = mockFetch();
     render(<App />);
-    const select = await screen.findByTestId("mode-select");
+    await waitFor(() => expect(screen.getByTestId("mode-real")).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId("tour-cases")).toBeTruthy());
-    const catalogLoads = () => calls.filter((c) => c.path === "/api/catalog").length;
-    const before = catalogLoads();
-    fireEvent.change(select, { target: { value: "real" } });
-    await waitFor(() => expect(calls.some((c) => c.path === "/api/mode" && JSON.parse(c.body).source === "real")).toBe(true));
+    const catalogLoads = () => calls.filter((c) => c.path.startsWith("/api/catalog")).length;
+    // Let the initial ?pack= refetch settle before taking the baseline.
     await new Promise((r) => setTimeout(r, 30));
+    const before = catalogLoads();
+    // Real is unavailable in this mock: the shared header refuses the click, so no POST goes out; clicking Mock when already Mock is a no-op by design.
+    fireEvent.click(screen.getByTestId("mode-real"));
+    fireEvent.click(screen.getByTestId("mode-mock"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls.some((c) => c.path === "/api/mode")).toBe(false);
     expect(catalogLoads()).toBe(before);
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
-    fireEvent.change(select, { target: { value: "mock" } });
-    await waitFor(() => expect(catalogLoads()).toBe(before + 1));
-    expect(calls.some((c) => c.path === "/api/mode" && JSON.parse(c.body).source === "mock")).toBe(true);
+    expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("theme select sets and clears data-theme", async () => {
     mockFetch();
     render(<App />);
-    const select = await screen.findByTestId("theme-select");
-    fireEvent.change(select, { target: { value: "dark" } });
+    fireEvent.click(await screen.findByTestId("view-menu"));
+    const dark = await screen.findByTestId("view-theme-dark");
+    fireEvent.click(dark);
     expect(document.documentElement.dataset.theme).toBe("dark");
-    fireEvent.change(select, { target: { value: "auto" } });
+    fireEvent.click(screen.getByTestId("view-theme-auto"));
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 

@@ -63,10 +63,10 @@ describe("the Mock / Real toggle", () => {
   it("Real unavailable: the option is disabled, the reason is visible text linked to the toggle, Mock stays on and the modal says MOCK", async () => {
     fakeServer({ available: false });
     render(<App />);
-    await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).toBe("true"));
     expect(screen.getByTestId("real-reason").textContent).toMatch(/Real needs the owner's local \.env/);
-    await waitFor(() => expect(screen.getByTestId("mode-select").getAttribute("aria-describedby")).toBe("real-reason"));
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
+    await waitFor(() => expect(screen.getByTestId("mode-mock").getAttribute("aria-describedby")).toBe("real-reason"));
+    expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("mock");
     expect(screen.getByTestId("mode-modal").textContent).toMatch(/Nothing leaves this machine/);
     expect(screen.queryByTestId("sim-banner")).toBeNull();
@@ -76,10 +76,9 @@ describe("the Mock / Real toggle", () => {
   it("Real available: switching posts {source:'real'}, the modal becomes REAL, the hint says 'Real: calling a live door' and the panel for the shown case appears", async () => {
     const srv = fakeServer();
     render(<App />);
-    const select = await screen.findByTestId("mode-select");
-    await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(false));
+        await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).toBe("false"));
     expect(screen.queryByTestId("real-run")).toBeNull();
-    fireEvent.change(select, { target: { value: "real" } });
+    fireEvent.click(screen.getByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("real-run")).toBeTruthy());
     expect(JSON.parse(srv.calls.find((c) => c.path === "/api/mode").body)).toEqual({ source: "real" });
     await waitFor(() => expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("real"));
@@ -87,9 +86,9 @@ describe("the Mock / Real toggle", () => {
     expect(screen.getByTestId("mode-modal").textContent).toMatch(/hold case \(one click mints a real hold/);
     expect(screen.queryByTestId("sim-banner")).toBeNull();
     expect(screen.getByTestId("real-on-hint").textContent).toMatch(/Real: calling a live door/);
-    expect(screen.getByTestId("mode-select").value).toBe("real");
+    expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true");
     // switching back
-    fireEvent.change(screen.getByTestId("mode-select"), { target: { value: "mock" } });
+    fireEvent.click(screen.getByTestId("mode-mock"));
     await waitFor(() => expect(screen.queryByTestId("real-run")).toBeNull());
     await waitFor(() => expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("mock"));
   });
@@ -97,7 +96,7 @@ describe("the Mock / Real toggle", () => {
   it("the mode is per workspace: the page sends its own X-Workspace-Id, and a second tab (a new id) still opens in Mock", async () => {
     const srv = fakeServer();
     const first = render(<App />);
-    fireEvent.change(await screen.findByTestId("mode-select"), { target: { value: "real" } });
+    fireEvent.click(await screen.findByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("real-run")).toBeTruthy());
     const ws1 = srv.calls.find((c) => c.path === "/api/mode").ws;
     expect(ws1).toMatch(/^w-[0-9a-f]{16}$/);
@@ -106,9 +105,9 @@ describe("the Mock / Real toggle", () => {
     // another tab: a fresh session id
     sessionStorage.setItem("cedar-in-privilege-workspace", "w-second-tab");   // a new tab has its own sessionStorage
     render(<App />);
-    await screen.findByTestId("mode-select");
-    await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(false));
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
+    await screen.findByTestId("mode-seg");
+    await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).toBe("false"));
+    expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByTestId("real-run")).toBeNull();
     const ws2 = srv.calls.filter((c) => c.path === "/api/info").at(-1).ws;
     expect(ws2).not.toBe(ws1);
@@ -119,12 +118,11 @@ describe("the Mock / Real toggle", () => {
   it("a mode switch during a real run answers 409 run_in_progress: the page says so, the mode stays and nothing reloads", async () => {
     const srv = fakeServer({ busy: true });
     render(<App />);
-    const select = await screen.findByTestId("mode-select");
-    await waitFor(() => expect(screen.getByTestId("mode-real").disabled).toBe(false));
+        await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-disabled")).toBe("false"));
     const infoBefore = srv.calls.filter((c) => c.path === "/api/info").length;
-    fireEvent.change(select, { target: { value: "real" } });
+    fireEvent.click(screen.getByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("mode-error").textContent).toMatch(/Mode stays Mock: a real run is in flight/));
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
+    expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
     expect(srv.calls.filter((c) => c.path === "/api/info").length).toBe(infoBefore);
     fireEvent.click(within(screen.getByTestId("mode-error")).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByTestId("mode-error")).toBeNull();
@@ -133,7 +131,7 @@ describe("the Mock / Real toggle", () => {
   it("Reset refused during a real run says so and keeps the page", async () => {
     const srv = fakeServer();
     render(<App />);
-    await screen.findByTestId("mode-select");
+    await screen.findByTestId("mode-seg");
     await waitFor(() => expect(screen.getByTestId("case-select")).toBeTruthy());
     const orig = global.fetch;
     global.fetch = (path, opts) => (path === "/api/reset" ? j({ error: "run_in_progress", message: "a real run is in flight for this workspace" }, 409) : orig(path, opts));
@@ -177,7 +175,7 @@ describe("the case labels", () => {
     expect(screen.getByTestId("case-basis-claims").textContent).toBe("simulated here");
     expect(screen.getByTestId("case-basis-stepup").textContent).toBe("mock run: simulated; a real PingID enrolment and sign-in chain was recorded once on 2026-11-18 outside this lab and not re-run here; its composition with a real hold is not tested");
     expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
-    fireEvent.change(await screen.findByTestId("mode-select"), { target: { value: "real" } });
+    fireEvent.click(await screen.findByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("real-run")).toBeTruthy());
     expect(screen.getByTestId("case-basis-scope").textContent).toBe("mock run: simulated");
   });
@@ -192,7 +190,7 @@ describe("the case labels", () => {
   it("in Real mode a simulated case keeps the mock engine and the panel says why, and the picked case follows the Case list", async () => {
     fakeServer();
     render(<App />);
-    fireEvent.change(await screen.findByTestId("mode-select"), { target: { value: "real" } });
+    fireEvent.click(await screen.findByTestId("mode-real"));
     await waitFor(() => expect(screen.getByTestId("real-run")).toBeTruthy());
     expect(screen.getByTestId("real-run").getAttribute("data-kind")).toBe("owner-completes");   // case 1 is shown first
     fireEvent.change(screen.getByTestId("case-select"), { target: { value: "claims" } });

@@ -5,6 +5,7 @@ import AgentColumn from "./AgentColumn";
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
 import { useRevealedHops } from "./useRevealedHops";
+import { graphWithRunHops } from "./TopologyView";
 import CopyButton from "./CopyButton";
 import { nowOf } from "./nowLine";
 import { tryNext } from "./tryNext";
@@ -12,6 +13,9 @@ import { governanceOf } from "./governance";
 import { isParked } from "./smartScroll";
 import { runToJson, saveRun, REVOKE_MS } from "./runFile";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
+// The agent's name comes from the LAB's fixtures (the shared component is lab-agnostic): the consent hop's request body names the acting agent.
+const AGENT_NAME = (() => { try { const c = UC1_RUN.find((h) => h.kind === "consent"); return c?.request?.body?.actor || "the agent"; } catch { return "the agent"; } })();
+const AGENT_TOKEN_LABEL = `${AGENT_NAME} gets its own token`;
 
 // React Flow (Topology) measures the DOM; jsdom has no layout, so give it the few browser APIs it reads.
 class RO { observe() {} unobserve() {} disconnect() {} }
@@ -188,12 +192,16 @@ describe("EvidenceColumn", () => {
     expect(screen.getByTestId("topology-canvas")).toBeInTheDocument();
   });
 
-  test("Movie reel as a view is the reel (no second strip under it); other views have the one-row strip", () => {
+  test("Movie reel as a view is the reel alone; sequence too (never both, owner 2026-11-29); the non-diagram views keep the strip", () => {
     render(<EvidenceColumn {...props} defaultView="reel" />);
-    expect(document.querySelectorAll(".rl").length).toBe(1);
+    expect(document.querySelectorAll(".rl").length).toBe(1); // reel as the view: its frames
+    expect(document.querySelector(".reel-vertical")).toBeNull(); // no strip under it
     fireEvent.click(screen.getByTestId("evtab-sequence"));
-    expect(document.querySelectorAll(".rl").length).toBe(1);
-    expect(document.querySelector(".reel-vertical")).not.toBeNull();
+    expect(document.querySelectorAll(".rl").length).toBe(0); // the reel is unmounted: never sequence + reel at once
+    expect(document.querySelector(".reel-vertical")).toBeNull();
+    fireEvent.click(screen.getByTestId("evtab-topology"));
+    expect(document.querySelector(".reel-vertical")).not.toBeNull(); // topology keeps the strip
+    expect(document.querySelectorAll(".rl").length).toBe(1); // and the strip's frames with it
   });
 
   test("controlled view: the lab owns it (Quick Config); null shows the no-view message", () => {
@@ -253,7 +261,7 @@ describe("TokensView", () => {
     expect([...screen.getByLabelText("Tokens issued in this run, in order").querySelectorAll(".tk-chip__t b")].map((n) => n.textContent)).toEqual(["User token", "Agent token", "Delegated token"]);
     expect(screen.getByTestId("tokens-changed")).toHaveTextContent("aud, scope, client_id, act, azp");
     expect(screen.getByTestId("json-before").dataset.hot).toBe("aud,scope,client_id,act,azp");
-    expect(screen.getByTestId("json-after")).toHaveTextContent("concierge-agent");
+    expect(screen.getByTestId("json-after")).toHaveTextContent(AGENT_NAME);
     fireEvent.click(within(screen.getByLabelText("Tokens issued in this run, in order")).getAllByRole("button")[0]);
     expect(pick).toHaveBeenCalledWith(1);
   });
@@ -330,7 +338,7 @@ describe("1. the Now line", () => {
   test("working: the step and the engine's own words; a running step is not announced to a screen reader", () => {
     const n = nowOf(live());
     expect(n).toMatchObject({ state: "working", word: "Now", announce: "" });
-    expect(n.text).toBe("Step 3 of 8: concierge-agent gets its own token");
+    expect(n.text).toBe(`Step 3 of 8: ${AGENT_TOKEN_LABEL}`);
   });
   test("held, paused, done and stopped each say so, and the terminal ones are announced", () => {
     expect(nowOf(live({ playing: false, held: true }))).toMatchObject({ state: "held", word: "Waiting" });
@@ -351,7 +359,7 @@ describe("1. the Now line", () => {
   });
   test("the column shows the line; only held, done and stopped reach the status region", () => {
     const { rerender } = render(<AgentColumn agent={agent} now={nowOf(live())} />);
-    expect(screen.getByTestId("now-line")).toHaveTextContent("Now Step 3 of 8: concierge-agent gets its own token");
+    expect(screen.getByTestId("now-line")).toHaveTextContent(`Now Step 3 of 8: ${AGENT_TOKEN_LABEL}`);
     expect(screen.getByTestId("now-announce")).toBeEmptyDOMElement();
     rerender(<AgentColumn agent={agent} now={nowOf(live({ playing: false, done: true, shown: UC1_RUN, last: UC1_RUN[7] }))} />);
     expect(screen.getByTestId("now-announce")).toHaveTextContent("Done: 8 steps ran");
@@ -477,6 +485,53 @@ describe("3. try next", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show my balance" }));
     expect(pick).toHaveBeenCalled();
     expect(screen.queryByTestId("wtt-show-all")).toBeNull();
+  });
+});
+
+describe("Topology calls", () => {
+  test("TopologyView wires each real hop and the lab JsonPane into the expanded box", async () => {
+    const calls = [
+      { ...UC1_RUN[0], n: 1, from: "browser", to: "agent", title: "Outgoing check", request: { body: { grant: "limited" } } },
+      { ...UC1_RUN[0], n: 2, from: "agent", to: "browser", title: "Incoming reply", response: { body: { allowed: true } } },
+    ];
+    render(<EvidenceColumn hops={calls} shown={calls} view="topology" views={["topology"]} JsonView={JsonView} />);
+    fireEvent.click(screen.getByTestId("tp-node-agent").querySelector("button"));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
+    fireEvent.click((await screen.findByTestId("dk-passport-received")).querySelector("button"));
+    expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
+  });
+
+  test("an explicit graph keeps the run hop evidence attached to its edges", async () => {
+    const calls = [
+      { ...UC1_RUN[0], n: 1, from: "browser", to: "agent", title: "Outgoing check", request: { body: { grant: "limited" } } },
+      { ...UC1_RUN[0], n: 2, from: "agent", to: "browser", title: "Incoming reply", response: { body: { allowed: true } } },
+    ];
+    const graph = {
+      nodes: calls.flatMap((hop) => [{ id: hop.from, label: hop.from }, { id: hop.to, label: hop.to }]).filter((node, index, all) => all.findIndex((other) => other.id === node.id) === index),
+      edges: calls.map((hop) => ({ source: hop.from, target: hop.to, label: `${hop.n}. ${hop.title}` })),
+    };
+    render(<EvidenceColumn hops={calls} shown={calls} view="topology" views={["topology"]} graph={graph} JsonView={JsonView} />);
+    fireEvent.click(screen.getByTestId("tp-node-agent").querySelector("button"));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
+    fireEvent.click(screen.getByTestId("dk-passport-received").querySelector("button"));
+    expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
+  });
+  test("an unmatched supplied edge keeps its existing hop evidence", () => {
+    const supplied = { n: 99, from: "x", to: "y", title: "Existing evidenced edge" };
+    const graph = graphWithRunHops({ nodes: [{ id: "x" }, { id: "y" }], edges: [{ id: "legacy", source: "x", target: "y", hop: supplied }] }, []);
+    expect(graph.edges[0].hop).toBe(supplied);
+  });
+  test("repeated reordered routes consume each request/response once, in run order when ids are absent", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "a", to: "b", title: n === 2 ? "Response" : "Request" }));
+    const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [
+      { id: "h2", source: "a", target: "b" },
+      { source: "a", target: "b" },
+      { source: "a", target: "b" },
+    ] }, calls);
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([2, 1, 3]);
+    expect(new Set(graph.edges.map((edge) => edge.hop)).size).toBe(3);
   });
 });
 
@@ -1170,7 +1225,8 @@ describe("amendment: the decision banner never claims ALLOWED for an outcome it 
     const d = screen.getByTestId("verdict-banner");
     expect(d).toHaveTextContent("STEP_UP");
     expect(d).not.toHaveTextContent("ALLOWED");
-    expect(d.className).toContain("card--neutral");
+    expect(d).toHaveClass("verdict");
+    expect(d).toHaveAttribute("data-verdict", "none");
     rerender(<EvidenceColumn {...props} decision={{ text: "x" }} />);
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("RESULT");
     rerender(<EvidenceColumn {...props} decision={null} />);
@@ -1329,12 +1385,13 @@ describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
 describe("amendment 3: the tall column (the CSS is pinned)", () => {
   const rule = (sel) => { const m = cssText.match(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`)); return m ? m[1] : null; };
   const wide = cssText.slice(cssText.indexOf("@media (min-width: 900px)"), cssText.indexOf("@media (min-width: 900px)") + 900);
-  test("at 900px and up the column is twice the old height, not sticky; the dock is pinned to the window's bottom", () => {
-    expect(wide).toMatch(/\.agentcol \{[^}]*height: max\(840px, calc\(200vh - 392px\)\)/);
-    expect(wide).not.toMatch(/\.agentcol \{[^}]*position: sticky/);
-    expect(wide).not.toMatch(/max-height: max\(440px/);
-    expect(wide).toMatch(/\.agentcol__dock \{[^}]*position: sticky; bottom: 0/);
+  test("at 900px and up one column is sticky, only its transcript scrolls, and the dock stays within it", () => {
+    expect(wide).toMatch(/\.agentcol \{[^}]*position: sticky/);
+    expect(wide).toMatch(/\.agentcol \{[^}]*max-height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
+    expect(wide).not.toMatch(/height: max\(840px/);
     expect(wide).toMatch(/\.agentcol__scroll \{[^}]*overflow-y: auto/);
+    expect(wide).toMatch(/\.agentcol__dock \{[^}]*z-index: 2/);
+    expect(wide).not.toMatch(/\.agentcol__dock \{[^}]*position: sticky/);
   });
   test("the composer itself is no longer the sticky piece (it could cover the chips); below 900px nothing is sticky or fixed-height", () => {
     expect(rule(".agentcol__compose")).not.toMatch(/sticky/);
@@ -1343,7 +1400,7 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(before).not.toMatch(/position: sticky/);
   });
   test("small fixes: step detail cap scoped to the evidence column, dark Topology tokens, the pill shadow token", () => {
-    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: 380px/);
+    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: none; overflow: visible;/);
     expect(cssText).not.toMatch(/(^|\n)\.sdp \{/);
     expect(cssText).toMatch(/\.tp-canvas \.react-flow \{[^}]*--xy-background-color-default: var\(--surface\)/);
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*box-shadow: 0 2px 8px var\(--shadow-ink\)/);
@@ -1460,7 +1517,7 @@ describe("review fixes: the newest reply stays above the dock when the column's 
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*bottom: 100%/);
   });
   test("pressed is a bar as well as a tint (never colour alone); focus is scrolled clear of the pinned dock", () => {
-    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent\)/);
+    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent-line\)/);
     expect(cssText).toMatch(/\.agentcol__scroll :is\(button, input, select, a, \[tabindex\]\) \{ scroll-margin-bottom: 240px/);
   });
   test("EvidenceColumn: 'Show all steps' appears while the run is drawn and calls skip; the no-view text can be the lab's own", () => {
