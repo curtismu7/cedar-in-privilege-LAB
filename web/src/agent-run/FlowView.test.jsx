@@ -58,11 +58,11 @@ describe("Flow view", () => {
     const agentStyle = () => document.querySelector('[data-testid="tp-node-agent"]').closest('[class*="react-flow__node"]').style.transform;
     act(() => move.onNodesChange([{ id: "agent", type: "position", dragging: true, position: { x: 345, y: 67 } }]));
     act(() => move.onNodesChange([{ id: "agent", type: "position", dragging: false, position: { x: 345, y: 67 } }]));
-    expect(agentStyle()).toContain("translate(345px,67px)");
+    expect(agentStyle()).toMatch(/translate\(\s*345px,\s*67px\s*\)/);
     rerender(<FlowView hops={next} shown={next} controls={controls()} />);
-    expect(agentStyle()).toContain("translate(345px,67px)");
+    expect(agentStyle()).toMatch(/translate\(\s*345px,\s*67px\s*\)/);
     fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
-    expect(agentStyle()).not.toContain("translate(345px,67px)");
+    expect(agentStyle()).not.toMatch(/translate\(\s*345px,\s*67px\s*\)/);
     expect(document.querySelector(".react-flow__controls-fitview")).toBeTruthy();
   });
   it("adds a newly revealed actor without moving a dragged one", () => {
@@ -73,7 +73,7 @@ describe("Flow view", () => {
     act(() => move.onNodesChange([{ id: "agent", type: "position", dragging: false, position: { x: 345, y: 67 } }]));
     const next = [...hops, { n: 3, from: "agent", to: "api", verdict: "ok", title: "Call the API" }];
     rerender(<FlowView hops={next} shown={next} controls={controls()} />);
-    expect(styles()).toContainEqual(["tp-node-agent", "translate(345px,67px)"]);
+    expect(styles().find(([id]) => id === "tp-node-agent")?.[1]).toMatch(/translate\(\s*345px,\s*67px\s*\)/);
     expect(styles().map(([id]) => id)).toContain("tp-node-api");
   });
   it("reduced motion hides replay/play but preserves stepping", () => {
