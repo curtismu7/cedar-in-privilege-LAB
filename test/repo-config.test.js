@@ -120,6 +120,11 @@ test("HI-6 + SWAP compose: the allowed hosts follow HOST_PORT and carry the lab-
   assert.match(compose, /container_name: cedar-in-privilege-lab\b/, "the container name is the proxy's upstream name");
 });
 
+test("compose gives the header's Shelf link its URL: SHELF_URL defaults to the Demo Shelf behind the lab-proxy (a container cannot read ~/Development/.env)", () => {
+  const compose = read("docker-compose.yml");
+  assert.match(compose, /^\s*- SHELF_URL=\$\{SHELF_URL:-https:\/\/local\.ping-devops\.com:8443\/demo-shelf\}$/m);
+});
+
 test("HI-7 .gitignore and .dockerignore keep every .env.* out, and only .env.example in", () => {
   for (const f of [".gitignore", ".dockerignore"]) {
     const lines = read(f).split("\n").map((l) => l.trim());
