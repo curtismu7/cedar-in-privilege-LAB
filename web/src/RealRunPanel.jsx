@@ -135,14 +135,16 @@ export function RealResult({ result, onRetry, busy }) {
 }
 
 // Props: `caseInfo` is this case's record from /api/info (id, n, title, real, available, reason). `resetKey` changes when the page was reset.
-// `incoming` is a result the chat just got; `busyCase` is the case the chat has a request out for.
-export default function RealRunPanel({ caseInfo, resetKey = 0, incoming = null, busyCase = null }) {
+// `incoming` is a result the chat just got (taken once: `onTaken`); `busyCase` is the case the chat has a request out for; `onCalling` tells the page
+// when this panel's own request is out, so the chat does not send a second one.
+export default function RealRunPanel({ caseInfo, resetKey = 0, incoming = null, busyCase = null, onTaken = null, onCalling = null }) {
   const [byCase, setByCase] = useState({});
-  const [calling, setRunning] = useState(false);
+  const [calling, setCalling] = useState(null);   // the case this panel's own request is for
   const [error, setError] = useState(null);
   const gen = useRef(0);
   const id = caseInfo && caseInfo.id;
-  const running = calling || Boolean(id && busyCase === id);
+  const running = Boolean(id) && (calling === id || busyCase === id);
+  const anyOut = calling !== null || busyCase !== null;   // one real run at a time, whoever started it
 
   // The last real runs of this workspace (they survive a page reload; Reset clears them).
   useEffect(() => {
@@ -153,16 +155,19 @@ export default function RealRunPanel({ caseInfo, resetKey = 0, incoming = null, 
       .catch(() => {});
     return () => { live = false; };
   }, []);
-  useEffect(() => { if (resetKey) { gen.current += 1; setByCase({}); setError(null); setRunning(false); } }, [resetKey]);
+  useEffect(() => { if (resetKey) { gen.current += 1; setByCase({}); setError(null); setCalling(null); } }, [resetKey]);
   useEffect(() => { setError(null); }, [id]);
-  useEffect(() => { if (incoming && incoming.case) { setByCase((m) => ({ ...m, [incoming.case]: incoming })); setError(null); } }, [incoming]);
+  // Taken once: a result kept by the page would come back on the next mount and cover a newer one.
+  useEffect(() => { if (incoming && incoming.case) { setByCase((m) => ({ ...m, [incoming.case]: incoming })); setError(null); if (onTaken) onTaken(); } }, [incoming]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (onCalling) onCalling(calling !== null); }, [calling]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (onCalling) onCalling(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = async (url, body) => {
     const mine = ++gen.current;
-    setRunning(true); setError(null);
+    setCalling(url === "/api/real/hold/retry" ? "hold" : body.case); setError(null);
     const r = await postJson(url, body);
     if (mine !== gen.current) return;   // a Reset took over while the call was out: its reply never lands
-    setRunning(false);
+    setCalling(null);
     if (r.status === 200 && r.body && r.body.verdict) setByCase((m) => ({ ...m, [r.body.case]: r.body }));
     else setError(`${r.body && r.body.error ? `${r.body.error}: ` : ""}${failureText(r.status, r.body)}`);
   };
@@ -196,14 +201,14 @@ export default function RealRunPanel({ caseInfo, resetKey = 0, incoming = null, 
               Sends read-only calls only to the live PingFederate and door named in the local .env and shows what each answered, next to what this case expects. Nothing is created, changed or deleted on the tenant. A use case button, a picked prompt or a typed message in the chat runs this too.
             </p>
           )}
-          <button type="button" className="primary" data-testid="real-run-btn" onClick={() => call("/api/real/run", { case: id })} disabled={running}>
+          <button type="button" className="primary" data-testid="real-run-btn" onClick={() => call("/api/real/run", { case: id })} disabled={anyOut}>
             {running ? "Calling the live door…" : caseInfo.real === "owner-completes" ? "Mint the hold on the live door" : "Run on the live door"}
           </button>
           {running && <span className="hint" data-testid="real-running"> Up to 25 seconds; one real run at a time.</span>}
         </>
       )}
       {error && <div className="real-error" role="alert" data-testid="real-error">The real call did not run: {error}</div>}
-      {!simulated && result && !running && <RealResult result={result} busy={running} onRetry={(approvalId) => call("/api/real/hold/retry", { instructionId: approvalId })} />}
+      {!simulated && result && !running && <RealResult result={result} busy={anyOut} onRetry={(approvalId) => call("/api/real/hold/retry", { instructionId: approvalId })} />}
       {!simulated && caseInfo.available && !result && !running && !error && <p className="hint" data-testid="real-empty">No real run of this case yet in this workspace.</p>}
     </section>
   );

@@ -114,7 +114,7 @@ function StepUpPanel({ scenario, onStart, onCancel }) {
 }
 
 // `diagramOnly` (the Tour tab): the walk, the diagram and its steps, without the run's policies, calls, token and trace: those are on the Agent run tab, so the Tour is not a second long page.
-export default function FlowSim({ activeScenario, speed, resetKey, headless, diagramOnly }) {
+export default function FlowSim({ activeScenario, speed, resetKey, headless, diagramOnly, real = false }) {
   const [nodes, setNodes, onNodesChange] = useNodesState(studioNodes());
   const [edges, setEdges] = useState(() => studioEdges());
   const [running, setRunning] = useState(false);
@@ -276,7 +276,9 @@ export default function FlowSim({ activeScenario, speed, resetKey, headless, dia
         </div>
       )}
       {diagramOnly ? (
-        result && <p className="hint" data-testid="tour-see-agent-run">The policies on the door, what the door answered, every API call and the mock token for this run are on the Agent run tab.</p>
+        result && <p className="hint" data-testid="tour-see-agent-run">{real
+          ? "This walk is the mock, also while Mode is Real. Switch Mode to Mock to see a run's policies, API calls and mock token on the Agent run tab."
+          : "The policies on the door, what the door answered, every API call and the mock token for this run are on the Agent run tab."}</p>
       ) : (
         <>
           <div ref={resultRef}>

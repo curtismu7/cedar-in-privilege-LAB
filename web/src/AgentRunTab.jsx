@@ -46,7 +46,12 @@ export function realRefusal(info) {
 // What a live run says, from the server's own result: its summary and what each judged call got. Never a pass banner.
 export function realReply(result, label) {
   const got = (result.steps || []).filter((s) => s.expected !== "info").map((s) => `${s.tool}: ${s.observed || "not run"}${s.http != null ? `, HTTP ${s.http}` : ""}`).join(". ");
-  return `${result.summary} ${got}. These are the case's fixed calls: your words chose none of them, and the "${label}" setup is the mock's, so the door answered with its own policies. The frames are in the Real run panel.`;
+  // "The door answered" only when a call reached it and a policy could have decided: not with no token, an unaccepted one or no readable reply.
+  const answered = (result.steps || []).some((s) => s.expected !== "info" && s.http != null && s.observed !== "token-rejected" && s.observed !== "unreadable");
+  const meaning = answered
+    ? `These are the case's fixed calls: your words chose none of them, and the "${label}" setup is the mock's, so the door answered with its own policies.`
+    : "No policy answered in this run. Your words were not sent.";
+  return `${result.summary} ${got}. ${meaning} The details are in the Real run panel.`;
 }
 
 // The exchanges the trace panel draws: the ones the server named for an Ask, else one per gateway call of a scenario run.
@@ -151,7 +156,7 @@ function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
 // typed text is shown in the turn and never sent. `realPanel` (the Real run panel) is then the evidence column.
 // scenarios / cases / onPick: the All prompts list (criterion 21). Every use case's prompt, grouped by case; a pick sets that use case (onPick, the
 // door's policies and token) and asks its prompt in the same step, through ask(), the handler Send uses. Owner 2026-12-05: "ask, plus prompts".
-export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0, scenarios = [], cases = [], onPick = null, real = false, realCases = null, realPanel = null, onRealResult = null, onRealBusy = null }) {
+export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0, scenarios = [], cases = [], onPick = null, real = false, realCases = null, realPanel = null, panelCalling = false, onRealResult = null, onRealBusy = null }) {
   const [run, setRun] = useState({ hops: [], key: 0, raw: null, exchanges: null, via: null });
   const [turns, setTurns] = useState([]);
   const [history, setHistory] = useState([]);
@@ -239,11 +244,13 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
 
   const say = (you, text) => setTurns((t) => [...t, { id: ++seq.current, you, who: "Agent", text }]);
 
+  const showCase = (id) => window.dispatchEvent(new CustomEvent("cip:case", { detail: id }));   // the Real run panel follows the Case list
+
   const realRun = async (sc, you) => {
-    window.dispatchEvent(new CustomEvent("cip:case", { detail: sc.case }));   // the Real run panel shows the case that was asked for
     const refusal = realRefusal((realCases || []).find((c) => c.id === sc.case) || null);
-    if (refusal) { say(you, refusal); return; }
-    if (realFlight.current) { say(you, "A real run is still going. Nothing was sent: wait for it, then try again."); return; }
+    if (refusal) { showCase(sc.case); say(you, refusal); return; }
+    if (realFlight.current || panelCalling) { say(you, "A real run is still going. Nothing was sent: wait for it, then try again."); return; }
+    showCase(sc.case);
     const mine = ++gen.current;
     const id = ++seq.current;
     realFlight.current = true;
@@ -257,6 +264,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     if (mine !== gen.current) { announceEnd(true); return; }   // a Reset or a Mode switch took over: the late reply is dropped
     const ok = res.status === 200 && Boolean(res.body && res.body.verdict);
     if (ok && onRealResult) onRealResult(res.body);
+    showCase(sc.case);   // another use case may have been pressed meanwhile: the panel shows the case this reply is about
     const text = ok ? realReply(res.body, sc.label) : `The real call did not run: ${res.body && res.body.error ? `${res.body.error}: ` : ""}${failureText(res.status, res.body)}`;
     setTurns((t) => t.map((x) => (x.id === id ? { ...x, working: false, who: "Agent", text } : x)));
     announceEnd(ok);
@@ -310,7 +318,8 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     setHistory((h) => [...h, text]);
     const names = scenarios.filter((s, i) => scenarios.findIndex((x) => x.case === s.case) === i).slice(0, 3).map((s) => `"${s.label}"`);   // the first use case of the first three cases
     const examples = names.length ? `, for example ${names.slice(0, -1).join(", ")}${names.length > 1 ? " or " : ""}${names.at(-1)}` : "";
-    setTurns((t) => [...t, { id: ++seq.current, you: text, who: "Agent", text: `Which use case should I try that on? Each one puts different Cedar policies, and a different token, on the door. Pick a prompt from All prompts${examples}, or pick a use case above and type it again.` }]);
+    const why = real ? "Each one runs its own fixed calls on your live door, or sends nothing." : "Each one puts different Cedar policies, and a different token, on the door.";
+    setTurns((t) => [...t, { id: ++seq.current, you: text, who: "Agent", text: `Which use case should I try that on? ${why} Pick a prompt from All prompts${examples}, or pick a use case above and type it again.` }]);
   };
 
   const pickPrompt = (s) => {
@@ -426,7 +435,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     : undefined;
 
   const children = run.raw && (live.done || live.held) ? <RunPanels run={run.raw} exchanges={run.exchanges || []} askToken={run.via === "ask"} panel={panel} setPanel={setPanel} /> : null;
-  const submit = useCallback((text) => ask(text), [scenario, answer, real, realCases]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = useCallback((text) => ask(text), [scenario, answer, real, realCases, panelCalling]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div data-testid="agent-run-tab">

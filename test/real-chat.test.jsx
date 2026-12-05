@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testi
 import React from "react";
 import { readFileSync } from "node:fs";
 import App from "../web/src/App.jsx";
+import AgentRunTab from "../web/src/AgentRunTab.jsx";
 import { runScenario, askAgent } from "../server/src/index.js";
 import { SCENARIOS, CASES, EVIDENCE, MOCK_NOTE } from "../server/src/scenarios.js";
 import { GUIDE, IS_IS_NOT } from "../server/src/guide.js";
@@ -37,9 +38,10 @@ const realResult = (id) => ({
 });
 
 // `unavailable`: case ids whose .env keys are missing. `run(body)` answers /api/real/run (a promise).
-function fakeServer({ source = "real", unavailable = [], run = null } = {}) {
+function fakeServer({ source = "real", unavailable = [], run = null, modeRefused = false } = {}) {
   let mode = source;
   const calls = [];
+  const byCase = {};   // what /api/real/last remembers, as the server does
   const cases = () => CASES.map((c) => {
     const real = KINDS[c.id] || "simulated";
     const available = real !== "simulated" && !unavailable.includes(c.id);
@@ -51,9 +53,12 @@ function fakeServer({ source = "real", unavailable = [], run = null } = {}) {
     calls.push({ path, method, body, raw: (opts && opts.body) || "" });
     if (path.startsWith("/api/catalog")) return j(catalog());
     if (path === "/api/info") return j({ source: mode, realAvailable: true, realReason: "Real is owner-gated", runInProgress: false, realBusy: false, cases: cases() });
-    if (path === "/api/mode") { mode = body.source; return j({ source: mode }); }
-    if (path === "/api/real/last") return j({ result: null, byCase: {} });
-    if (path === "/api/real/run") return run ? run(body) : j(realResult(body.case));
+    if (path === "/api/mode") {
+      if (modeRefused) return j({ error: "run_in_progress", message: "a real run is in flight" }, 409);
+      mode = body.source; return j({ source: mode });
+    }
+    if (path === "/api/real/last") return j({ result: null, byCase: { ...byCase } });
+    if (path === "/api/real/run") return (run ? run(body) : j(realResult(body.case))).then(async (r) => { const d = await r.json(); if (r.status === 200) byCase[d.case] = d; return { ok: r.ok, status: r.status, json: () => Promise.resolve(d) }; });
     if (path === "/api/run") return j(runScenario(SCENARIOS.find((s) => s.id === body.scenario), undefined, body.stepUp));
     if (path === "/api/agent/ask") return j(askAgent({ prompt: body.prompt, scenario: SCENARIOS.find((s) => s.id === body.scenario), approved: false, stepUp: null }));
     if (path === "/api/reset") return j({ ok: true });
@@ -203,5 +208,139 @@ describe("Real chat: refusals, flight, Mode and Story", () => {
     await waitFor(() => expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true"));
     expect(srv.posted("/api/mode").map((c) => c.body)).toEqual([{ source: "mock" }]);
     expect(srv.posted("/api/real/run")).toEqual([]);
+  });
+});
+
+const ok = (body) => ({ ok: true, status: 200, json: () => Promise.resolve(body) });
+// A real run that answers only when the test says so.
+const gate = () => {
+  const waiting = [];
+  return { run: (body) => new Promise((resolve) => waiting.push(() => resolve(ok(realResult(body.case))))), finish: async () => { await act(async () => { waiting.shift()(); }); } };
+};
+const panelText = () => screen.getByTestId("real-run").textContent;
+
+describe("Real chat: found by review", () => {
+  it("Story does not start over Real when the switch to Mock is refused", async () => {
+    const srv = fakeServer({ modeRefused: true });
+    await open();
+    fireEvent.click(screen.getByTestId("story-toggle-story"));
+    await waitFor(() => expect(screen.getByTestId("mode-error").textContent).toMatch(/Story needs Mock/));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(srv.calls.some((c) => c.path === "/api/story")).toBe(false);
+    expect(screen.getByTestId("story-toggle-demo").getAttribute("aria-pressed")).toBe("true");
+    expect(srv.runs()).toEqual([]);
+  });
+
+  it("an older chat result does not cover a newer panel result after Mock and back", async () => {
+    let n = 0;
+    fakeServer({ run: (body) => { n += 1; return j(n === 1 ? realResult(body.case) : { ...realResult(body.case), verdict: "fail_open", matches: false, summary: "FAIL-OPEN: a call executed." }); } });
+    await open();
+    press("actsub-2-gate");
+    await answered(/Matches/, 1);
+    await waitFor(() => expect(screen.getByTestId("real-result").dataset.verdict).toBe("matches"));
+    fireEvent.click(screen.getByTestId("real-run-btn"));
+    await waitFor(() => expect(screen.getByTestId("real-result").dataset.verdict).toBe("fail_open"));
+    fireEvent.click(screen.getByTestId("mode-mock"));
+    await waitFor(() => expect(screen.queryByTestId("real-run")).toBeNull());
+    fireEvent.click(screen.getByTestId("mode-real"));
+    await screen.findByTestId("real-result");
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.getByTestId("real-result").dataset.verdict).toBe("fail_open");
+  });
+
+  it("after another use case was pressed during a call, the panel comes back to the case whose reply landed", async () => {
+    const g = gate();
+    const srv = fakeServer({ run: g.run });
+    await open();
+    press("actsub-2-gate");
+    await waitFor(() => expect(srv.posted("/api/real/run").length).toBe(1));
+    press("block-1-blocked");
+    await waitFor(() => expect(answers().at(-1)).toMatch(/still going/));
+    await g.finish();
+    await waitFor(() => expect(panelText()).toMatch(/case 3,/));
+  });
+
+  it("a call started with the panel's button blocks the chat, and only its own case reads as running", async () => {
+    const g = gate();
+    const srv = fakeServer({ run: g.run });
+    await open();
+    fireEvent.change(screen.getByTestId("case-select"), { target: { value: "actsub" } });
+    fireEvent.click(await screen.findByTestId("real-run-btn"));
+    await waitFor(() => expect(srv.posted("/api/real/run").length).toBe(1));
+    press("scope-1-without");
+    await answered(/still going/, 1);
+    expect(srv.posted("/api/real/run").length).toBe(1);
+    expect(panelText()).toMatch(/case 2,/);
+    expect(screen.queryByTestId("real-running")).toBeNull();
+    expect(screen.getByTestId("real-run-btn").disabled).toBe(true);
+    await g.finish();
+    await waitFor(() => expect(screen.getByTestId("real-run-btn").disabled).toBe(false));
+  });
+
+  it("a run that got no token never says the door answered", async () => {
+    const none = (body) => j({ ...realResult(body.case), verdict: "token_error", matches: false, summary: "Token error: no token, so no policy was exercised.", steps: [{ tool: "CountTool", expected: "allowed", observed: null, verdict: "not_run" }] });
+    fakeServer({ run: none });
+    await open();
+    press("actsub-2-gate");
+    await answered(/Token error/, 1);
+    expect(answers().at(-1)).toMatch(/No policy answered in this run/);
+    expect(answers().at(-1)).not.toMatch(/door answered with its own policies/);
+  });
+
+  it("typed text with no use case chosen does not claim that Real puts policies on the door", async () => {
+    const srv = fakeServer();
+    await open();
+    type("count them");
+    await answered(/Which use case/, 1);
+    expect(answers().at(-1)).not.toMatch(/puts different Cedar policies/);
+    expect(srv.runs()).toEqual([]);
+  });
+
+  it("a different use case from All prompts, and a What to type chip, both go to the live door", async () => {
+    const srv = fakeServer();
+    await open();
+    press("actsub-2-gate");
+    await answered(/Matches/, 1);
+    pick("block-1-blocked");
+    await answered(/Matches/, 2);
+    fireEvent.click(screen.getByText(SCENARIOS.find((s) => s.id === "block-1-blocked").prompt, { selector: ".wtt__chip, .wtt__chip *" }));
+    await answered(/Matches/, 3);
+    expect(srv.runs().map((c) => [c.path, c.body.case])).toEqual([["/api/real/run", "actsub"], ["/api/real/run", "block"], ["/api/real/run", "block"]]);
+  });
+
+  it("the use case's mock setup is marked as not applied while Mode is Real", async () => {
+    fakeServer();
+    await open();
+    press("actsub-2-gate");
+    await answered(/Matches/, 1);
+    const about = screen.getByTestId("scenario-about").textContent;
+    expect(about).toMatch(/Mock setup, not applied in Real/);
+    expect(about).not.toMatch(/outcome matches the real run/);
+  });
+});
+
+describe("Real chat: the tab on its own, with a stable use case", () => {
+  const sc = view(SCENARIOS.find((s) => s.id === "actsub-2-gate"));
+  const realCases = [{ id: "actsub", real: "real", available: true, reason: null }];
+
+  it("the composer follows a mode change even when nothing else about the use case changed", async () => {
+    const srv = fakeServer();
+    const { rerender } = render(<AgentRunTab scenario={sc} resetKey={0} realCases={realCases} real={false} />);
+    await waitFor(() => expect(srv.posted("/api/run").length).toBe(1));
+    rerender(<AgentRunTab scenario={sc} resetKey={0} realCases={realCases} real={true} />);
+    type("count them");
+    await waitFor(() => expect(srv.posted("/api/real/run").length).toBe(1));
+    expect(srv.posted("/api/agent/ask")).toEqual([]);
+  });
+
+  it("a Reset while a call is out drops the late reply", async () => {
+    const g = gate();
+    const srv = fakeServer({ run: g.run });
+    const { rerender } = render(<AgentRunTab scenario={sc} resetKey={0} realCases={realCases} real={true} />);
+    await waitFor(() => expect(srv.posted("/api/real/run").length).toBe(1));
+    rerender(<AgentRunTab scenario={sc} resetKey={1} realCases={realCases} real={true} />);
+    await g.finish();
+    expect(answers()).toEqual([]);
+    expect(screen.queryAllByTestId("turn")).toEqual([]);
   });
 });

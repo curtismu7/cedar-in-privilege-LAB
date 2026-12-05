@@ -4,7 +4,7 @@ export const HELP_SECTIONS = [
     heading: "What this lab is",
     body: [
       "A Demo-tier guided tour of how Cedar AI policies work in PingOne Privilege, with nine cases: a call held for a human, a token-scope gate, an agent act.sub gate, the approver's step-up, the claims we protect, the user, a group, a blocked tool and layered policies. You pick a scenario and press Simulate.",
-      "The runs are simulated. A mock PingFederate token and a mock Privilege door run in this app's own process. Nothing leaves your machine."
+      "In Mock the runs are simulated: a mock PingFederate token and a mock Privilege door run in this app's own process, and nothing leaves your machine. Real, below, calls the hosts your .env names."
     ]
   },
   {

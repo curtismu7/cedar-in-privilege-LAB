@@ -100,6 +100,7 @@ export default function App() {
   const [modeError, setModeError] = useState(null);
   const [realIncoming, setRealIncoming] = useState(null);   // the result of a chat-started real run, for the panel
   const [realBusyCase, setRealBusyCase] = useState(null);
+  const [panelCalling, setPanelCalling] = useState(false);
 
   const [fontStep, setFontStep] = useState(() => {
     try { const f = localStorage.getItem("cip.font"); return ["S", "M", "L"].includes(f) ? f : "M"; } catch { return "M"; }
@@ -158,9 +159,10 @@ export default function App() {
     if (r.status === 200) {
       setSource(r.body.source);
       setReloadKey((k) => k + 1);
-    } else {
-      setModeError(`Mode stays ${source === "real" ? "Real" : "Mock"}: ${failureText(r.status, r.body)}`);
+      return true;
     }
+    setModeError(`Mode stays ${source === "real" ? "Real" : "Mock"}: ${failureText(r.status, r.body)}`);
+    return false;
   };
 
   const reset = async () => {
@@ -172,9 +174,6 @@ export default function App() {
     setResetKey((k) => k + 1);
   };
 
-  // Story is a Mock walk-through that presses the use case buttons: in Real those call the live door, so Story switches the page to Mock.
-  useEffect(() => { if (storyOn && source === "real") switchMode("mock"); }, [storyOn, source]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const onView = (on) => {
     setStoryOn(on);
     try { localStorage.setItem(storyKey(STORY_PREFIX), on ? "story" : "demo"); } catch { /* storage blocked: the choice just does not persist */ }
@@ -185,6 +184,18 @@ export default function App() {
     setToggleKey((k) => k + 1);
     onView(false);
   };
+
+  // Story is a Mock walk-through that presses the use case buttons: in Real those call the live door. So Story switches the page to Mock, is only
+  // mounted once the page knows it is not Real, and turns itself off when the switch is refused (a real run is in flight).
+  useEffect(() => {
+    if (!storyOn || source !== "real") return;
+    switchMode("mock").then((ok) => {
+      if (ok) return;
+      leaveStory();
+      setModeError((m) => `${m}. Story needs Mock, so it did not start.`);
+    });
+  }, [storyOn, source]); // eslint-disable-line react-hooks/exhaustive-deps
+  const storyMayRun = storyOn && Boolean(info.data) && (source || info.data.source) !== "real";
 
   const data = catalog.data;
   return (
@@ -240,7 +251,7 @@ export default function App() {
             </span>
           ) : source === "real" ? (
             <span id="real-reason" className="real-reason real-on" data-testid="real-on-hint">
-              Real: use cases and the chat call your live door for the scope, act.sub and block cases (read-only). The hold case needs its own button (a real PingID push; this page never approves). Step-up, claims, user, group and layered send nothing.
+              Real: use cases and the chat call your live door for the scope, act.sub and block cases (read-only). The hold case needs its own button (a real PingID push; this page never approves). Step-up, claims, user, group and layered send nothing. The Tour diagram stays a mock.
             </span>
           ) : null}
         </div>
@@ -273,7 +284,7 @@ export default function App() {
             <section className="card use-case-bar" data-testid="tour-cases" aria-label="Use cases">
               <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={(s) => { setActiveScenario(s); setPressKey((k) => k + 1); }} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact realCases={realCases} source={source} onShown={setShownCase} />
             </section>
-            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} scenarios={(data && data.scenarios) || []} cases={(data && data.cases) || []} onPick={setActiveScenario} real={source === "real"} realCases={realCases} onRealResult={setRealIncoming} onRealBusy={setRealBusyCase} realPanel={shownInfo ? <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} incoming={realIncoming} busyCase={realBusyCase} /> : null} />
+            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} scenarios={(data && data.scenarios) || []} cases={(data && data.cases) || []} onPick={setActiveScenario} real={source === "real"} realCases={realCases} onRealResult={setRealIncoming} onRealBusy={setRealBusyCase} realPanel={shownInfo ? <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} incoming={realIncoming} busyCase={realBusyCase} onTaken={() => setRealIncoming(null)} onCalling={setPanelCalling} /> : null} panelCalling={panelCalling} />
           </div>
           <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
             {section === "flow" && (
@@ -286,7 +297,7 @@ export default function App() {
                 <section className="card tour-section" data-testid="tour-flow">
                   <h2><span className="step-num" data-n="2" aria-hidden="true" />One call, one door, three kinds of Cedar answer</h2>
                   <p className="hint">Pick a use case on the Agent run tab, then press Simulate here to walk it on the diagram.</p>
-                  <FlowSim activeScenario={activeScenario} speed={speed} resetKey={resetKey} headless diagramOnly />
+                  <FlowSim activeScenario={activeScenario} speed={speed} resetKey={resetKey} headless diagramOnly real={source === "real"} />
                 </section>
               </>
             )}
@@ -306,7 +317,7 @@ export default function App() {
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={TALK_TRACK} />
 
-      {storyOn ? (
+      {storyMayRun ? (
         <StoryBoundary onExit={leaveStory}>
           <Suspense fallback={null}>
             <StoryRoot mode="mock" ready={Boolean(info.data)} onExit={leaveStory} prefix={STORY_PREFIX} />

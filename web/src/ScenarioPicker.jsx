@@ -99,7 +99,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
           <p><strong>{active.title}</strong></p>
           {compact ? <details className="case-about"><summary>What this scenario does</summary><p>{active.what}</p></details> : <p>{active.what}</p>}
           <p className="hint">
-            <span className={`chip ${basis.cls}`}>{basis.text}</span>{" "}
+            {source === "real" ? "Mock setup, not applied in Real. " : <><span className={`chip ${basis.cls}`}>{basis.text}</span>{" "}</>}
             Policies on the door: {active.policyCount}{active.policyCount ? ` (${active.policyState})` : ""}.
             {active.expect && active.expect.length > 0 && <> Expected: {active.expect.join(", ")}.</>}
           </p>
