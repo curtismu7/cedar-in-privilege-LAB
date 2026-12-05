@@ -89,7 +89,7 @@ function HoldBox({ result, onRetry, busy }) {
         <form className="real-retry" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) onRetry(id); }}>
           <label htmlFor="retry-id">Approval id</label>
           <input id="retry-id" data-testid="retry-id" type="text" value={id} maxLength={64} spellCheck={false} autoComplete="off" onChange={(e) => setId(e.target.value.trim())} aria-describedby="retry-hint" />
-          <button type="submit" className="primary" data-testid="retry-btn" disabled={busy || !valid}>{busy ? "Retrying…" : "Retry with approval id"}</button>
+          <button type="submit" className="primary" data-testid="retry-btn" disabled={busy || !valid}>Retry with approval id</button>
           <span id="retry-hint" className="hint">{valid ? "Sent in the header the door named." : "An approval id is 1 to 64 letters, digits or _ . : -"}</span>
         </form>
       ) : (

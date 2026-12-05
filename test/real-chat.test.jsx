@@ -6,6 +6,7 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import App from "../web/src/App.jsx";
 import AgentRunTab from "../web/src/AgentRunTab.jsx";
+import { RealResult } from "../web/src/RealRunPanel.jsx";
 import { runScenario, askAgent } from "../server/src/index.js";
 import { SCENARIOS, CASES, EVIDENCE, MOCK_NOTE } from "../server/src/scenarios.js";
 import { GUIDE, IS_IS_NOT } from "../server/src/guide.js";
@@ -277,6 +278,13 @@ describe("Real chat: found by review", () => {
     await waitFor(() => expect(screen.getByTestId("real-run-btn").disabled).toBe(false));
   });
 
+  it("another case's run disables the hold's retry without claiming it is retrying", () => {
+    const hold = { instructionId: "ins_example", retryHeader: "X-Example", canRetry: true, http: 403, expiresAt: null, policyIds: [], reason: null };
+    render(<RealResult result={{ ...realResult("hold"), verdict: "held", steps: [], hold }} busy={true} onRetry={() => {}} />);
+    expect(screen.getByTestId("retry-btn").disabled).toBe(true);
+    expect(screen.getByTestId("retry-btn").textContent).toBe("Retry with approval id");
+  });
+
   it("a run that got no token never says the door answered", async () => {
     const none = (body) => j({ ...realResult(body.case), verdict: "token_error", matches: false, summary: "Token error: no token, so no policy was exercised.", steps: [{ tool: "CountTool", expected: "allowed", observed: null, verdict: "not_run" }] });
     fakeServer({ run: none });
@@ -336,10 +344,13 @@ describe("Real chat: the tab on its own, with a stable use case", () => {
   it("a Reset while a call is out drops the late reply", async () => {
     const g = gate();
     const srv = fakeServer({ run: g.run });
-    const { rerender } = render(<AgentRunTab scenario={sc} resetKey={0} realCases={realCases} real={true} />);
+    const taken = [];
+    const onResult = (r) => taken.push(r);
+    const { rerender } = render(<AgentRunTab scenario={sc} resetKey={0} realCases={realCases} real={true} onRealResult={onResult} />);
     await waitFor(() => expect(srv.posted("/api/real/run").length).toBe(1));
-    rerender(<AgentRunTab scenario={sc} resetKey={1} realCases={realCases} real={true} />);
+    rerender(<AgentRunTab scenario={sc} resetKey={1} realCases={realCases} real={true} onRealResult={onResult} />);
     await g.finish();
+    expect(taken).toEqual([]);   // the panel must not receive it either
     expect(answers()).toEqual([]);
     expect(screen.queryAllByTestId("turn")).toEqual([]);
   });
