@@ -36,6 +36,33 @@ describe("header layout", () => {
     expect(css).toMatch(/^\.shell-bar \{[^}]*position: relative;/m);
   });
 
+  it("Escape closes the menu and puts focus back on its button", async () => {
+    render(<App />);
+    const button = await screen.findByTestId("menu-button");
+    fireEvent.click(button);
+    screen.getByTestId("menu-sheet");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("the Text size control sets the page's size and remembers it", async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByTestId("view-menu"));
+    fireEvent.click(screen.getByTestId("view-font-L"));
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue("--fs")).toBe("18px"));
+    expect(localStorage.getItem("cip.font")).toBe("L");
+    expect(readFileSync(join(process.cwd(), "web", "app.css"), "utf8")).toMatch(/^html \{ font-size: var\(--fs, 16px\); \}/m);
+    fireEvent.click(screen.getByTestId("view-font-M"));
+  });
+
+  it("the selected tab is a neutral fill with a red underline, not a red fill", () => {
+    const rule = readFileSync(join(process.cwd(), "web", "app.css"), "utf8").match(/^\.shell-nav a\[aria-current="page"\] \{[^}]*\}/m)[0];
+    expect(rule).not.toMatch(/--accent-gradient|--accent\)/);
+    expect(rule).toMatch(/inset 0 -3px 0 var\(--on-box-line\)/);
+    expect(rule).toMatch(/font-weight: 700/);
+  });
+
   // Heights and overlap need a real browser; these pin the rules whose absence caused them.
   it("the name cannot be squeezed under the tabs, and whatever leaves the row is behind a visible Menu button", () => {
     const css = readFileSync(join(process.cwd(), "web", "app.css"), "utf8");
@@ -69,5 +96,17 @@ describe("header layout", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("menu-button")));
     expect(document.getElementById("pane-is").hidden).toBe(false);
     expect(document.getElementById("pane-agent").hidden).toBe(true);
+  });
+});
+
+describe("the Real sample take", () => {
+  it("drives only test ids the page still has", () => {
+    const take = readFileSync(join(process.cwd(), "video", "real-take.py"), "utf8");
+    expect(take).not.toMatch(/mode-select|theme-select/);
+    expect(take).toMatch(/data-testid=mode-real/);
+    expect(take).not.toMatch(/real-token summary/);
+    // never the page's default case: that is the hold, whose run pushes to a phone
+    expect(take.indexOf('select_option("[data-testid=case-select]", "actsub")')).toBeGreaterThan(-1);
+    expect(take.indexOf('select_option("[data-testid=case-select]", "actsub")')).toBeLessThan(take.indexOf("real-run-btn"));
   });
 });
