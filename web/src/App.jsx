@@ -26,18 +26,19 @@ const TABS = [
 ];
 
 // A tab picked in the Menu sheet closes the sheet. The shared menu keeps that state to itself, so its own button is pressed;
-// focus goes to that button, or it would fall to the page with the closed sheet.
+// focus goes to that button, or it would fall to the page with the closed sheet. It is moved after the link's own navigation:
+// a tab whose name is also an element id (setup, is, evidence) otherwise takes the focus away again.
 function closeMenuOnTab(e) {
   if (!e.target.closest('[data-testid="menu-sheet"] .sheet__nav a')) return;
   const button = e.currentTarget.querySelector('[data-testid="menu-button"]');
   button?.click();
-  button?.focus();
+  setTimeout(() => button?.focus(), 0);
 }
 
 // The version the header shows: package.json's, fixed at build time (vite.config.js).
 const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null;
 
-// Story mode (shared/story/README.md): the toggle is in the shell's extra slot; the walk-through itself is lazy-loaded, so Demo mode never pays for it.
+// Story mode (shared/story/README.md): the toggle is in the lab-controls row under the header; the walk-through itself is lazy-loaded, so Demo mode never pays for it.
 const STORY_PREFIX = "cip";
 const MODE_LINES = {
   mock: "Everything on this page is simulated: a mock token and a mock door that is not a Cedar engine and decides nothing real. Nothing leaves this machine.",

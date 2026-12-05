@@ -66,7 +66,7 @@ describe("header layout", () => {
     for (const name of ["Agent run", "Tour", "Set up", "Is / Is not", "Measured"]) expect(sheet.getByRole("link", { name })).toBeTruthy();
     fireEvent.click(sheet.getByRole("link", { name: "Is / Is not" }));
     await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
-    expect(document.activeElement).toBe(screen.getByTestId("menu-button"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("menu-button")));
     expect(document.getElementById("pane-is").hidden).toBe(false);
     expect(document.getElementById("pane-agent").hidden).toBe(true);
   });

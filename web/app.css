@@ -78,7 +78,7 @@
 
 /* One row down to 900px: the tool labels go first, then the spacing; then four items move into the Menu sheet. Nothing is
    hidden without the Menu button showing. */
-@container shell (max-width: 1399px) {
+@container shell (max-width: 1439px) {
   .shell-bar .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .shell-nav { gap: 0; }
   .shell-nav a { padding: 4px; font-size: 0.8125rem; }
