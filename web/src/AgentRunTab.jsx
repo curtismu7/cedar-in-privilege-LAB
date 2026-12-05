@@ -131,7 +131,9 @@ function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
 // The Agent run tab (the fleet's standard agent interface, docs/specs/2026-11-28-agent-run-cedar.md). Two ways to start a run, one place to watch it:
 // a scenario button (the use-case bar above, App.jsx) runs that scenario's own scripted calls; a typed or picked prompt asks the scripted agent, which
 // plans tools and calls the door. Either way the hops come from the server (`run.hops`, demo-hop/1) and the reply is derived from the run.
-export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0 }) {
+// scenarios / cases / onPick: the All prompts list (criterion 21). Every use case's prompt, grouped by case; a pick sets that use case (onPick, the
+// door's policies and token) and asks its prompt in the same step, through ask(), the handler Send uses. Owner 2026-12-05: "ask, plus prompts".
+export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0, scenarios = [], cases = [], onPick = null }) {
   const [run, setRun] = useState({ hops: [], key: 0, raw: null, exchanges: null, via: null });
   const [turns, setTurns] = useState([]);
   const [history, setHistory] = useState([]);
@@ -148,6 +150,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
   const seq = useRef(0);
   const pending = useRef(null);           // the run whose end the page still has to announce (cip:run-end), with its turn id
   const lastReq = useRef(null);           // what Retry repeats
+  const askOnPick = useRef(null);         // { id, prompt }: an All prompts pick waiting for its use case to arrive; it asks, it does not run the scenario
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
 
   useEffect(() => { live.setSpeed(Math.round(BASE_MS / (speed || 1))); }, [speed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -220,6 +223,9 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
   useEffect(() => {
     if (!scenario) { setStepPending(null); return; }
     setAnswer(null);
+    const picked = askOnPick.current;
+    askOnPick.current = null;
+    if (picked && picked.id === scenario.id) { setStepPending(null); ask(picked.prompt); return; }
     if (scenario.stepUp) {
       supersede(); gen.current += 1; setStepPending(scenario); setStepFactor("push"); setStepOtp("");
       setTurns((t) => [...t, { id: ++seq.current, you: `Run: ${scenario.label}`, who: "Agent", text: "This scenario's approval needs the approver's step-up (mock PingID). Pick the factor below, then run.", outcome: "HOLD", stepUpAsk: true }]);
@@ -240,10 +246,27 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     if (drawing) announceEnd(true);   // the run that was still being drawn never got its end: a page waiting on it must not wait for ever
   }, [resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Typed text before a use case is picked: the door decides, not the prompt, so the agent asks which use case to try, naming three; nothing is sent.
   const noDoor = (text) => {
     setHistory((h) => [...h, text]);
-    setTurns((t) => [...t, { id: ++seq.current, you: text, who: "Agent", text: "Pick a use case above first: it sets which policies the door holds (and the token the agent carries). Then type a prompt." }]);
+    const names = scenarios.filter((s, i) => scenarios.findIndex((x) => x.case === s.case) === i).slice(0, 3).map((s) => `"${s.label}"`);   // the first use case of the first three cases
+    const examples = names.length ? `, for example ${names.slice(0, -1).join(", ")}${names.length > 1 ? " or " : ""}${names.at(-1)}` : "";
+    setTurns((t) => [...t, { id: ++seq.current, you: text, who: "Agent", text: `Which use case should I try that on? Each one puts different Cedar policies, and a different token, on the door. Pick a prompt from All prompts${examples}, or pick a use case above and type it again.` }]);
   };
+
+  const pickPrompt = (s) => {
+    if (scenario && scenario.id === s.id) { ask(s.prompt); return; }
+    askOnPick.current = { id: s.id, prompt: s.prompt };
+    if (onPick) onPick(s);
+  };
+  const caseTitle = new Map(cases.map((c) => [c.id, c.title]));
+  const picker = scenarios.length ? {
+    heading: "All prompts", label: "All prompts",
+    groups: [...new Set(scenarios.map((s) => s.case))].map((id) => ({
+      label: caseTitle.get(id) || id,
+      items: scenarios.filter((s) => s.case === id).map((s) => ({ id: s.id, text: `${s.label}: ${s.prompt}`, title: s.label, testId: `prompt-${s.id}`, onPick: () => pickPrompt(s) })),
+    })),
+  } : undefined;
 
   const ask = (raw) => {
     const text = String(raw || "").trim();
@@ -357,15 +380,15 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
           status={status}
           starter={{
             title: "A scripted agent at the Cedar door",
-            blurb: "Pick a use case above and it runs at once, or type what you would ask an AI agent. The agent is scripted (no model, no network): it picks tools (count, list, search) and calls the mock door. The door setup decides the rest, not the prompt: try asking it to ignore the policies."
+            blurb: "Pick a prompt from All prompts and the agent asks it on that use case's door, or pick a use case above (it runs at once) and type what you would ask an AI agent. The agent is scripted (no model, no network): it picks tools (count, list, search) and calls the mock door. The door setup decides the rest, not the prompt: try asking it to ignore the policies."
           }}
           turns={turnsView}
           scrollKey={turns.map((t) => `${t.id}${t.working ? 1 : 0}${t.outcome || ""}`).join("|")}
           chips={chips}
+          picker={picker}
           composer={{
             kind: "chat", onSubmit: submit, running: live.playing || busy, maxLength: MAX_PROMPT, history,
-            placeholder: scenario ? scenario.prompt : "Pick a use case above first",
-            suggestions: prompts.length ? { label: `Possible prompts: ${scenario.label}`, items: prompts.map((p, i) => ({ id: `s${i}`, text: p })) } : undefined
+            placeholder: scenario ? scenario.prompt : "Type a request, or pick from All prompts"
           }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}

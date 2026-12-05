@@ -257,7 +257,7 @@ export default function App() {
               <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={(s) => { setActiveScenario(s); setPressKey((k) => k + 1); }} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact realCases={realCases} source={source} onShown={setShownCase} />
             </section>
             {source === "real" && shownInfo && <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} />}
-            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} />
+            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} scenarios={(data && data.scenarios) || []} cases={(data && data.cases) || []} onPick={setActiveScenario} />
           </div>
           <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
             {section === "flow" && (
