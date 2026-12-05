@@ -49,11 +49,11 @@ function stubFetch(handler) {
 }
 
 describe("RealRunPanel: what each case is", () => {
-  it("a simulated case says it stays on the mock engine in Real mode, gives the reason and has no run button", () => {
+  it("a simulated case says nothing is sent for it in Real mode, gives the reason and has no run button", () => {
     stubFetch(() => ok({}));
     render(<RealRunPanel caseInfo={CASE({ id: "claims", n: 5, title: "Claims we protect", real: "simulated", available: false, reason: "Simulated: a custom claim needs a PingFederate claim mapping. Owner action: map it." })} />);
     expect(screen.getByTestId("real-kind").textContent).toBe("Simulated");
-    expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/stays on the mock engine even though Mode is Real/);
+    expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/nothing is sent for it while Mode is Real/);
     expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/Owner action: map it/);
     expect(screen.queryByTestId("real-run-btn")).toBeNull();
   });

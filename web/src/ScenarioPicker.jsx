@@ -6,7 +6,7 @@ const BASIS = {
   simulated: { cls: "basis-unmeasured", text: "simulated, not measured" }
 };
 
-// The cases, each a few scenarios. Every button runs one scenario against the mock door. A case says where its shape came from
+// The cases, each a few scenarios. In Mock every button runs one scenario against the mock door; in Real it runs the case on the live door, or sends nothing. A case says where its shape came from
 // (measured, console text or UNVERIFIED) and where its real counterpart runs; the page never says a simulated case was measured.
 // ONE case is shown at a time, picked from a dropdown (nine stacked on one page was too much). The other cases stay in the page, hidden, so a
 // scenario button anywhere can still be pressed by the Story or the film. The shown case follows the active scenario (pressing a scenario shows its

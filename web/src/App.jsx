@@ -43,7 +43,7 @@ const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null
 const STORY_PREFIX = "cip";
 const MODE_LINES = {
   mock: "Everything on this page is simulated: a mock token and a mock door that is not a Cedar engine and decides nothing real. Nothing leaves this machine.",
-  real: "The Real run panel calls a live door for the scope, act.sub and block cases (read-only calls) and the hold case (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons: a mock door that is not a Cedar engine and decides nothing real.",
+  real: "A use case, a prompt or a typed message calls your live door for the scope, act.sub and block cases (read-only calls; your words are not sent). The hold case needs its own button (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered send nothing in Real. The Tour diagram stays a mock door that is not a Cedar engine and decides nothing real.",
 };
 // Cedar's own public pages (links only: this lab never calls them).
 const CEDAR_SITE = "https://www.cedarpolicy.com/";
@@ -98,6 +98,8 @@ export default function App() {
   const modeBox = useRef(null);
   const [shownCase, setShownCase] = useState(null);   // the case the Case list shows: the Real run panel follows it
   const [modeError, setModeError] = useState(null);
+  const [realIncoming, setRealIncoming] = useState(null);   // the result of a chat-started real run, for the panel
+  const [realBusyCase, setRealBusyCase] = useState(null);
 
   const [fontStep, setFontStep] = useState(() => {
     try { const f = localStorage.getItem("cip.font"); return ["S", "M", "L"].includes(f) ? f : "M"; } catch { return "M"; }
@@ -166,8 +168,12 @@ export default function App() {
     const r = await postJson("/api/reset", {});
     if (r.status !== 200) { setModeError(`Reset did not happen: ${failureText(r.status, r.body)}`); return; }
     setActiveScenario(null);
+    setRealIncoming(null);
     setResetKey((k) => k + 1);
   };
+
+  // Story is a Mock walk-through that presses the use case buttons: in Real those call the live door, so Story switches the page to Mock.
+  useEffect(() => { if (storyOn && source === "real") switchMode("mock"); }, [storyOn, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onView = (on) => {
     setStoryOn(on);
@@ -234,7 +240,7 @@ export default function App() {
             </span>
           ) : source === "real" ? (
             <span id="real-reason" className="real-reason real-on" data-testid="real-on-hint">
-              Real: calling a live door for the scope, act.sub and block cases (read-only) and the hold case (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons.
+              Real: use cases and the chat call your live door for the scope, act.sub and block cases (read-only). The hold case needs its own button (a real PingID push; this page never approves). Step-up, claims, user, group and layered send nothing.
             </span>
           ) : null}
         </div>
@@ -267,8 +273,7 @@ export default function App() {
             <section className="card use-case-bar" data-testid="tour-cases" aria-label="Use cases">
               <ScenarioPicker cases={(data && data.cases) || []} scenarios={(data && data.scenarios) || []} active={activeScenario} onSelect={(s) => { setActiveScenario(s); setPressKey((k) => k + 1); }} stories={data && data.stories} packs={data && data.packs} pack={data && data.pack} onPack={setPack} plain compact realCases={realCases} source={source} onShown={setShownCase} />
             </section>
-            {source === "real" && shownInfo && <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} />}
-            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} scenarios={(data && data.scenarios) || []} cases={(data && data.cases) || []} onPick={setActiveScenario} />
+            <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} scenarios={(data && data.scenarios) || []} cases={(data && data.cases) || []} onPick={setActiveScenario} real={source === "real"} realCases={realCases} onRealResult={setRealIncoming} onRealBusy={setRealBusyCase} realPanel={shownInfo ? <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} incoming={realIncoming} busyCase={realBusyCase} /> : null} />
           </div>
           <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
             {section === "flow" && (

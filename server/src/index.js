@@ -261,7 +261,7 @@ export function buildServer({ netguard, customer = loadCustomerConfig(), realEnv
   const realState = () => realModeState(realEnvPath);
   const REAL_OFF_REASON = (rs) => rs.available
     ? REAL_REASON
-    : `Real needs a local .env this server can use (${rs.reason}). The Docker standalone has none and stays Mock.`;
+    : `Real needs a local .env this server can use (${rs.reason}). The Docker standalone stays Mock unless one is beside docker-compose.yml.`;
   const KIND_LABEL = { real: "real", "owner-completes": "real, owner completes", simulated: "simulated" };
   const infoCases = (rs) => CASES.map((c) => {
     const st = rs.cases[c.id] || { real: "simulated", available: false, reason: "Simulated." };

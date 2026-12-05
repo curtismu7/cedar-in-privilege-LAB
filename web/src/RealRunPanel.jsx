@@ -3,8 +3,8 @@ import { postJson, failureText, workspaceHeaders } from "./api.js";
 import LabTrace from "./LabTrace.jsx";
 import { VERDICT_LABEL, kindTitle } from "./realKinds.js";
 
-// The Real run panel: shown while Mode is Real, for the case the Case list shows. Four cases have a real counterpart (act.sub, scope, block, and the
-// first step of the hold); the rest stay on the mock and the panel says so, with the reason from /api/info. Everything drawn here is the server's own
+// The Real run panel: the evidence column while Mode is Real, for the case the Case list shows (a use case or a chat message runs it too). Four cases have a real counterpart (act.sub, scope, block, and the
+// first step of the hold); the rest send nothing in Real and the panel says so, with the reason from /api/info. Everything drawn here is the server's own
 // answer rendered as text: the bearer token never reaches the page (a label with its length stands in), and a verdict says "matches" or "does NOT
 // match" what the case expects, never a pass banner.
 
@@ -135,24 +135,27 @@ export function RealResult({ result, onRetry, busy }) {
 }
 
 // Props: `caseInfo` is this case's record from /api/info (id, n, title, real, available, reason). `resetKey` changes when the page was reset.
-export default function RealRunPanel({ caseInfo, resetKey = 0 }) {
+// `incoming` is a result the chat just got; `busyCase` is the case the chat has a request out for.
+export default function RealRunPanel({ caseInfo, resetKey = 0, incoming = null, busyCase = null }) {
   const [byCase, setByCase] = useState({});
-  const [running, setRunning] = useState(false);
+  const [calling, setRunning] = useState(false);
   const [error, setError] = useState(null);
   const gen = useRef(0);
   const id = caseInfo && caseInfo.id;
+  const running = calling || Boolean(id && busyCase === id);
 
   // The last real runs of this workspace (they survive a page reload; Reset clears them).
   useEffect(() => {
     let live = true;
     fetch("/api/real/last", { headers: workspaceHeaders() })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (live && d && d.byCase) setByCase(d.byCase); })
+      .then((d) => { if (live && d && d.byCase) setByCase((m) => ({ ...d.byCase, ...m })); })
       .catch(() => {});
     return () => { live = false; };
   }, []);
   useEffect(() => { if (resetKey) { gen.current += 1; setByCase({}); setError(null); setRunning(false); } }, [resetKey]);
   useEffect(() => { setError(null); }, [id]);
+  useEffect(() => { if (incoming && incoming.case) { setByCase((m) => ({ ...m, [incoming.case]: incoming })); setError(null); } }, [incoming]);
 
   const call = async (url, body) => {
     const mine = ++gen.current;
@@ -177,7 +180,7 @@ export default function RealRunPanel({ caseInfo, resetKey = 0 }) {
       </h2>
       {simulated ? (
         <p data-testid="real-simulated-reason">
-          This case has no real counterpart yet: it stays on the mock engine even though Mode is Real, and the Agent run below shows a simulated run. {caseInfo.reason}
+          This case has no real counterpart yet, so nothing is sent for it while Mode is Real. Switch Mode to Mock to see it simulated. {caseInfo.reason}
         </p>
       ) : !caseInfo.available ? (
         <p data-testid="real-unavailable-reason">Real is not available for this case: {caseInfo.reason}</p>
@@ -186,11 +189,11 @@ export default function RealRunPanel({ caseInfo, resetKey = 0 }) {
           {caseInfo.real === "owner-completes" ? (
             <p data-testid="real-intro">
               Makes ONE call on the live hold door with the agent key kept in the local .env, and shows the reply: HTTP 403 pending_approval with an instruction id, an expiry and the retry header.{" "}
-              <strong>The click creates a real hold on the live door and sends a PingID push to the approver, once per cooldown.</strong> The owner approves on their phone or in the console; the page never approves, it only retries with the approval id. The Agent run below is the mock, not this run.
+              <strong>The click creates a real hold on the live door and sends a PingID push to the approver, once per cooldown.</strong> The owner approves on their phone or in the console; the page never approves, it only retries with the approval id. Only this button mints a hold: a use case or a typed message never does.
             </p>
           ) : (
             <p data-testid="real-intro">
-              Sends read-only calls only to the live PingFederate and door named in the local .env and shows what each answered, next to what this case expects. Nothing is created, changed or deleted on the tenant. The Agent run below is the mock, not this run.
+              Sends read-only calls only to the live PingFederate and door named in the local .env and shows what each answered, next to what this case expects. Nothing is created, changed or deleted on the tenant. A use case button, a picked prompt or a typed message in the chat runs this too.
             </p>
           )}
           <button type="button" className="primary" data-testid="real-run-btn" onClick={() => call("/api/real/run", { case: id })} disabled={running}>

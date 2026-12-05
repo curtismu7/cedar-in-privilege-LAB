@@ -3,7 +3,7 @@
 // buttons with script-made events (isTrusted is false, so Play for me is not mistaken for the viewer's own input).
 //
 // The page announces runs with cip:run-start and cip:run-end ({ ok }) from FlowSim: ok is false only when the request itself failed. A run whose result is
-// the policy refusal completes normally (the refusal IS the result), so it is a run that ended ok. This lab has no Real mode: mode is always 'mock'.
+// the policy refusal completes normally (the refusal IS the result), so it is a run that ended ok. The walk-through is Mock only (App.jsx switches the page to Mock while Story is on): mode is always 'mock'.
 
 import { STEPS } from './storyScript.js';
 
