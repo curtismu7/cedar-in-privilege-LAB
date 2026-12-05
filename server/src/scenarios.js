@@ -84,8 +84,8 @@ export const CASES = [
   {
     id: "block", n: 8, title: "Block a tool outright", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid with no unless clause: the tool is refused for every token, whatever it carries, while other tools on the same door are served. The kill switch for one tool.",
-    source: "UNVERIFIED: the forbid line is the same as the other shapes; a policy with no unless clause was not run here or on a real door.",
-    real: "Real mode (owner-gated: an Active block policy on ClusterHealthTool, or on the tool BLOCK_TOOL names in .env, which must not be another real case's tool) runs the blocked tool and a control tool (CountTool) on a live door. Whether the door's grant permits ClusterHealthTool is UNVERIFIED: a refusal at the grant is reported as such. The reply wording of a block was not captured before. Mock runs stay simulated."
+    source: "The Mock run is simulated here. A forbid with no unless clause was run on a real door once, 2026-12-05 (Real mode, ClusterHealthTool).",
+    real: "Real mode (owner-gated: an Active block policy on ClusterHealthTool, or on the tool BLOCK_TOOL names in .env, which must not be another real case's tool) runs the blocked tool and a control tool (CountTool) on a live door. Measured once, 2026-12-05: with an Active policy the blocked tool was refused by policy (HTTP 400) and CountTool was served; before the policy the same call was allowed. The door's grant must also permit the tool: on that door only a token with an admin scope could reach it, and a token without one was refused at the grant (HTTP 403), which the case reports as such. The reply wording of a block was not recorded. Mock runs stay simulated."
   },
   {
     id: "layered", n: 9, title: "Layered policies", action: ACTION_INVOKE, basis: "simulated",

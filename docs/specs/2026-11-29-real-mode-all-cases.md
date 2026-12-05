@@ -18,7 +18,7 @@ Today only case 3 (act.sub) has a Real run: a read-only probe of four POSTs (`se
 | 5 | Claims | Console text only for a custom claim | A PingFederate mapping for the claim, then a policy | After owner adds the mapping. Forged-token refusal can run now |
 | 6 | User (sub) | None measured | A user token (sign-in plus exchange) | No. Simulated until the owner supplies one |
 | 7 | Group in list | None measured | A PingFederate array claim that does not exist yet | No. Simulated until then |
-| 8 | Block | Live policy shape exists, reply wording not captured | An Active block policy on a read-only tool | Yes, once the policy exists |
+| 8 | Block | Run once 2026-12-05: refused by policy, HTTP 400 (reply wording not recorded) | An Active block policy on a read-only tool | Yes, once the policy exists |
 | 9 | Layered | Semantics only | Three Active policies on one tool | Scope plus act.sub variants; the claim variant needs case 5's mapping |
 
 Other findings that shape the work:
