@@ -1,5 +1,8 @@
 /* App-specific styles on top of the vendored family stylesheet. Theme tokens only (no literal colours), so light and dark both work. */
 
+/* The View menu's text size sets --fs (the shared menu's applyFontSize). */
+html { font-size: var(--fs, 16px); }
+
 /* The header's layout is the lab's; the controls' look comes from the shared sheet and top-menu.css. position: relative is what the
    View popover and the phone menu sheet hang from: without it they open below the window. */
 .shell-bar {
@@ -15,7 +18,7 @@
 }
 
 /* The name may wrap to two lines when room runs out; the tight line height keeps the bar within 64px when it does. */
-.shell-brand  { font-weight: 700; line-height: 1.15; }
+.shell-brand  { font-weight: 700; line-height: 1.05; }
 /* Never narrower than its longest word: the shared sheet allows zero, and the tabs then draw over the name. */
 .shell-bar .shell-brand { min-width: min-content; }
 
@@ -40,13 +43,15 @@
   white-space: nowrap;
   font-size: 0.875rem;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid transparent;
 }
 
+/* A selection is a neutral fill, a red underline and bold text; red fill is for the primary action only. */
 .shell-nav a[aria-current="page"] {
-  background: var(--accent-gradient);
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--on-box) 16%, transparent);
+  box-shadow: inset 0 -3px 0 var(--on-box-line);
+  font-weight: 700;
 }
 
 .shell-right {
@@ -78,7 +83,7 @@
 
 /* One row down to 900px: the tool labels go first, then the spacing; then four items move into the Menu sheet. Nothing is
    hidden without the Menu button showing. */
-@container shell (max-width: 1439px) {
+@container shell (max-width: 1439px) or (max-width: 89.9375rem) {
   .shell-bar .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .shell-nav { gap: 0; }
   .shell-nav a { padding: 4px; font-size: 0.8125rem; }
@@ -87,7 +92,7 @@
   .shell-bar .tbtn.tbtn--squeeze, .shell-bar .tbtn.tbtn--icon { padding-inline: 7px; }
 }
 
-@container shell (max-width: 1199px) {
+@container shell (max-width: 1199px) or (max-width: 74.9375rem) {
   .shell-bar .shell-brand { flex: 1 1 0; }
   .shell-bar .top-menu__row > [data-testid="talk-track-toggle"],
   .shell-bar .top-menu__row > [data-testid="version"],
@@ -97,7 +102,7 @@
 }
 
 /* A sheet left open while the window widens would have no button to close it. */
-@container shell (min-width: 1200px) {
+@container shell (min-width: 1200px) and (min-width: 75rem) {
   .shell-bar .top-menu .sheet { display: none; }
 }
 
@@ -109,8 +114,9 @@
 }
 
 /* The narrowest phones: the name and the tools still share one line. A media query, because the bar cannot be styled by its own container. */
-@media (max-width: 340px) {
+@media (max-width: 360px) {
   .shell-bar { gap: 4px 6px; padding-inline: 8px; }
+  .shell-bar .brand-mark { display: none; }
   .shell-bar .seg button { padding-inline: 5px; }
 }
 

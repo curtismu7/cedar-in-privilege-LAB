@@ -21,15 +21,17 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: (errors.append(str(e)), log("PAGEERROR:", e)))
     page.goto(APP + "/")
-    page.wait_for_selector("[data-testid=mode-select]")
-    page.select_option("[data-testid=mode-select]", "real")
+    page.click("[data-testid=mode-real]")
     page.wait_for_selector("[data-testid=real-run]", timeout=15000)
+    # The page opens on the hold case, whose run mints a real hold and a PingID push: this take is the act.sub probe, so pick it first.
+    page.select_option("[data-testid=case-select]", "actsub")
+    page.wait_for_selector("[data-testid=real-run]:has-text('Agent act.sub gate')", timeout=15000)
     page.wait_for_timeout(7000)  # hold on the REAL mode hint + panel intro
     page.click("[data-testid=real-run-btn]")
     page.wait_for_selector("[data-testid=real-result]", timeout=60000)
     page.wait_for_timeout(12000)  # hold on the verdict table
-    # open the token details too
-    page.click(".real-token summary")
+    # then the token requests below it
+    page.locator("[data-testid=real-tokens]").scroll_into_view_if_needed()
     page.wait_for_timeout(6000)
     result["page_errors"] = errors
     if errors: result["ok"] = False

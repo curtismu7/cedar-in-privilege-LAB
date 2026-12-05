@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import TopMenu from "./top-menu/TopMenu.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
 import StoryToggle, { storyKey } from "./story/StoryToggle.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import ShelfLink from "./components/ShelfLink.jsx";
@@ -98,6 +99,11 @@ export default function App() {
   const [shownCase, setShownCase] = useState(null);   // the case the Case list shows: the Real run panel follows it
   const [modeError, setModeError] = useState(null);
 
+  const [fontStep, setFontStep] = useState(() => {
+    try { const f = localStorage.getItem("cip.font"); return ["S", "M", "L"].includes(f) ? f : "M"; } catch { return "M"; }
+  });
+  useEffect(() => { applyFontSize(fontStep); try { localStorage.setItem("cip.font", fontStep); } catch { /* not remembered */ } }, [fontStep]);
+
   useEffect(() => {
     if (theme === "auto") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
@@ -106,7 +112,11 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "Escape" && presenter) setPresenter(false);
+      if (e.key === "Escape") {
+        // An open Menu sheet takes the key: close it, and leave Present as it is.
+        const menu = document.querySelector('[data-testid="menu-sheet"]') && document.querySelector('[data-testid="menu-button"]');
+        if (menu) { menu.click(); menu.focus(); } else if (presenter) setPresenter(false);
+      }
       if (e.key.toLowerCase() === "p" && e.altKey) setPresenter((v) => !v);
     };
     window.addEventListener("keydown", onKey);
@@ -187,6 +197,7 @@ export default function App() {
           <TopMenu
             mode={{ value: source === "real" ? "real" : "mock", onChange: (m) => switchMode(m === "real" ? "real" : "mock"), realAvailable: info.data ? info.data.realAvailable !== false : null, realHint: info.data?.realReason || undefined }}
             theme={{ value: theme, onChange: setTheme }}
+            fontSize={{ value: fontStep, onChange: setFontStep }}
             present={{ active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (Alt+P)" }}
             talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
             help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
