@@ -17,6 +17,19 @@ import Evidence from "./Evidence.jsx";
 import { SetupGuide, IsIsNot } from "./Guide.jsx";
 import { useApi, postJson, failureText, workspaceHeaders } from "./api.js";
 
+const TABS = [
+  ["agent", "Agent run"],
+  ["flow", "Tour"],
+  ["setup", "Set up"],
+  ["is", "Is / Is not"],
+  ["evidence", "Measured"]
+];
+
+// A tab picked in the phone sheet closes the sheet. The shared menu keeps that state to itself, so its own button is pressed.
+function closeMenuOnTab(e) {
+  if (e.target.closest('[data-testid="menu-sheet"] .sheet__nav a')) e.currentTarget.querySelector('[data-testid="menu-button"]')?.click();
+}
+
 // The version the header shows: package.json's, fixed at build time (vite.config.js).
 const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null;
 
@@ -155,19 +168,13 @@ export default function App() {
   const data = catalog.data;
   return (
     <div className="app">
-      <header className="shell-bar">
+      <header className="shell-bar" onClick={closeMenuOnTab}>
         <div className="shell-brand">
           <span className="brand-mark" aria-hidden="true">◆</span>
           Cedar in Privilege
         </div>
-        <nav className="shell-nav" role="tablist" aria-label="Sections" onKeyDown={tabKeys(SECTIONS, section, (id) => { try { window.history.replaceState(null, "", `#${id}`); } catch { /* no address to update */ } setSection(id); }, (id) => `tab-${id}`)}>
-          {[
-            ["agent", "Agent run"],
-            ["flow", "Tour"],
-            ["setup", "Set up"],
-            ["is", "Is / Is not"],
-            ["evidence", "Measured"]
-          ].map(([id, label]) => (
+        <nav className="shell-nav shell-bar__nav" role="tablist" aria-label="Sections" onKeyDown={tabKeys(SECTIONS, section, (id) => { try { window.history.replaceState(null, "", `#${id}`); } catch { /* no address to update */ } setSection(id); }, (id) => `tab-${id}`)}>
+          {TABS.map(([id, label]) => (
             <a key={id} href={`#${id}`} role="tab" id={`tab-${id}`} tabIndex={section === id ? 0 : -1} aria-controls={`pane-${id}`} aria-selected={section === id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>
           ))}
         </nav>
@@ -180,27 +187,13 @@ export default function App() {
             help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
             version={LAB_VERSION}
             onReset={reset}
-            extra={<>
-              <label className="speed-control" htmlFor="speed">Speed
-                <select id="speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-                  <option value={0.5}>0.5×</option>
-                  <option value={1}>1×</option>
-                  <option value={2}>2×</option>
-                  <option value={4}>4×</option>
-                </select>
-              </label>
-              <StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={onView} />
-              {realOff ? (
-                <span id="real-reason" className="real-reason" data-testid="real-reason">
-                  Real needs the owner's local .env: with one, Real runs read-only calls on a live door from this page (act.sub, scope, block and the first step of the hold); without one, the Measured card stays the one real record.
-                </span>
-              ) : source === "real" ? (
-                <span id="real-reason" className="real-reason real-on" data-testid="real-on-hint">
-                  Real: calling a live door for the scope, act.sub and block cases (read-only) and the hold case (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons.
-                </span>
-              ) : null}
-            </>}
           >
+            {/* The shared menu draws its children twice: in the header row (where this nav is hidden) and in the phone sheet. */}
+            <nav className="sheet__nav" aria-label="Sections">
+              {TABS.map(([id, label]) => (
+                <a key={id} href={`#${id}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>
+              ))}
+            </nav>
             <ShelfLink headers={workspaceHeaders()} />
             <VerifyMark id="cedar-in-privilege-lab" headers={workspaceHeaders} />
           </TopMenu>
@@ -208,6 +201,27 @@ export default function App() {
       </header>
       <div className="accent-rule" aria-hidden="true" />
       <main>
+        {/* This lab's own controls. They stay out of the header, which holds one row of the family's tools. */}
+        <div className="lab-controls" data-testid="lab-controls">
+          <label className="speed-control" htmlFor="speed">Speed
+            <select id="speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+              <option value={0.5}>0.5×</option>
+              <option value={1}>1×</option>
+              <option value={2}>2×</option>
+              <option value={4}>4×</option>
+            </select>
+          </label>
+          <StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={onView} />
+          {realOff ? (
+            <span id="real-reason" className="real-reason" data-testid="real-reason">
+              Real needs the owner's local .env: with one, Real runs read-only calls on a live door from this page (act.sub, scope, block and the first step of the hold); without one, the Measured card stays the one real record.
+            </span>
+          ) : source === "real" ? (
+            <span id="real-reason" className="real-reason real-on" data-testid="real-on-hint">
+              Real: calling a live door for the scope, act.sub and block cases (read-only) and the hold case (one click mints a real hold and a real PingID push to the approver; this page never approves). Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons.
+            </span>
+          ) : null}
+        </div>
         {modeError && (
           <div className="error-pane" role="alert" data-testid="mode-error">
             <span>{modeError}</span>
