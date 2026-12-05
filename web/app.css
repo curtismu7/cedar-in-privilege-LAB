@@ -1,16 +1,23 @@
 /* App-specific styles on top of the vendored family stylesheet. Theme tokens only (no literal colours), so light and dark both work. */
 
+/* The header's layout is the lab's; the controls' look comes from the shared sheet and top-menu.css. position: relative is what the
+   View popover and the phone menu sheet hang from: without it they open below the window. */
 .shell-bar {
+  position: relative;
+  z-index: 20;
   display: flex;
   align-items: center;
-  gap: 16px;
   flex-wrap: wrap;
-  padding: 10px 16px;
+  gap: 4px 12px;
+  padding: 5px 12px;
   background: var(--box-dark);
   color: var(--on-box);
 }
 
-.shell-brand  { font-weight: 700; }
+/* The name may wrap to two lines when room runs out; the tight line height keeps the bar within 64px when it does. */
+.shell-brand  { font-weight: 700; line-height: 1.15; }
+/* Never narrower than its longest word: the shared sheet allows zero, and the tabs then draw over the name. */
+.shell-bar .shell-brand { min-width: min-content; }
 
 /* The case picker: one case shows at a time; the dropdown sits above it. */
 .case-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; font-weight: 600; max-width: 100%; min-width: 0; }
@@ -22,10 +29,17 @@
   background: var(--accent-gradient);
 }
 
+.shell-nav {
+  display: flex;
+  gap: 2px;
+}
+
 .shell-nav a {
   color: inherit;
   text-decoration: none;
-  padding: 4px 14px;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid transparent;
 }
@@ -39,7 +53,74 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+}
+
+.shell-bar .top-menu { padding-left: 0; }
+.shell-bar .top-menu__row { gap: 4px; }
+
+/* The tabs again, for the phone menu sheet only. */
+.top-menu__row > .sheet__nav { display: none; }
+
+.sheet__nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.sheet__nav a[aria-current="page"] {
+  background: var(--surface-2);
+  box-shadow: inset 0 -3px 0 var(--accent-line);
+  font-weight: 700;
+}
+
+/* One row down to 900px: the tool labels go first, then the spacing; then four items move into the Menu sheet. Nothing is
+   hidden without the Menu button showing. */
+@container shell (max-width: 1439px) {
+  .shell-bar .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .shell-nav { gap: 0; }
+  .shell-nav a { padding: 4px; font-size: 0.8125rem; }
+  .shell-bar .top-menu__row { gap: 2px; }
+  .shell-bar .seg button { padding-inline: 7px; }
+  .shell-bar .tbtn.tbtn--squeeze, .shell-bar .tbtn.tbtn--icon { padding-inline: 7px; }
+}
+
+@container shell (max-width: 1199px) {
+  .shell-bar .shell-brand { flex: 1 1 0; }
+  .shell-bar .top-menu__row > [data-testid="talk-track-toggle"],
+  .shell-bar .top-menu__row > [data-testid="version"],
+  .shell-bar .top-menu__row > [data-testid="reset"],
+  .shell-bar .top-menu__row > .verify { display: none; }
+  .shell-bar .top-menu__row > .tbtn.shell__menu { display: inline-flex; }
+}
+
+/* A sheet left open while the window widens would have no button to close it. */
+@container shell (min-width: 1200px) {
+  .shell-bar .top-menu .sheet { display: none; }
+}
+
+/* Phone: the name, Mode and the Menu button. The tabs, Shelf and the mark are in the sheet. */
+@container shell (max-width: 599px) {
+  .shell-bar .shell-nav,
+  .shell-bar .top-menu__row > .shelf-link,
+  .shell-bar .top-menu__row > .verify { display: none; }
+}
+
+/* The narrowest phones: the name and the tools still share one line. A media query, because the bar cannot be styled by its own container. */
+@media (max-width: 340px) {
+  .shell-bar { gap: 4px 6px; padding-inline: 8px; }
+  .shell-bar .seg button { padding-inline: 5px; }
+}
+
+/* This lab's own controls, under the header. */
+.lab-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 8px;
 }
 
 main {
@@ -112,8 +193,9 @@ main {
 
 .real-reason {
   font-size: 0.8125rem;
-  max-width: 24rem;
-  color: inherit;
+  flex: 1 1 20rem;
+  min-width: 0;
+  color: var(--muted);
 }
 
 .real-reason code {
@@ -376,17 +458,6 @@ td {
   }
 }
 
-@media (max-width: 600px) {
-  .shell-bar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .shell-right {
-    margin-left: 0;
-  }
-}
-
 .pack-control {
   display: inline-flex;
   align-items: center;
@@ -506,6 +577,11 @@ td {
 
 .use-case-bar {
   padding-block: 10px;
+}
+
+/* A card is a grid: without this the case picker keeps its widest option and the page scrolls sideways on a phone. */
+.use-case-bar > * {
+  min-width: 0;
 }
 
 .use-case-bar .case-control,
