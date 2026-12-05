@@ -4,7 +4,7 @@ export const HELP_SECTIONS = [
     heading: "What this lab is",
     body: [
       "A Demo-tier guided tour of how Cedar AI policies work in PingOne Privilege, with nine cases: a call held for a human, a token-scope gate, an agent act.sub gate, the approver's step-up, the claims we protect, the user, a group, a blocked tool and layered policies. You pick a scenario and press Simulate.",
-      "The runs are simulated. A mock PingFederate token and a mock Privilege door run in this app's own process. Nothing leaves your machine."
+      "In Mock the runs are simulated: a mock PingFederate token and a mock Privilege door run in this app's own process, and nothing leaves your machine. Real, below, calls the hosts your .env names."
     ]
   },
   {
@@ -29,7 +29,7 @@ export const HELP_SECTIONS = [
     heading: "Mock and Real",
     body: [
       "The lab starts in Mock. Real is owner-gated and per workspace: with a valid local .env the Mode toggle lets this page call a live PingFederate and door, read-only, for four cases. act.sub, scope and block are Real: the page sends the calls and shows what the door answered next to what the case expects. The hold is Real (owner completes): one call mints the hold (HTTP 403 pending_approval with an instruction id), the owner approves it on their phone or in the console, and the page only retries with the approval id; the page never approves.",
-      "The step-up, claims, user, group and layered cases stay Simulated, also in Real mode, each with the reason and the owner action that would unlock it. A result says matches or does not match what the case expects (or fail-open, held, token error), never a pass banner, and it is one observation from one run. The real bearer token is never shown, only its length. Without a .env the toggle is disabled with the reason shown beside it, and nothing leaves the machine."
+      "In Real, a use case button, a picked prompt or a typed message runs that case's fixed read-only calls on the live door; your words are not sent and do not choose the calls. A hold never starts that way: only the Mint button does. The step-up, claims, user, group and layered cases stay Simulated: in Real nothing is sent for them, and the reply gives the reason and the owner action that would unlock it. Switching Mode empties the chat, and Story switches to Mock. A result says matches or does not match what the case expects (or fail-open, held, token error), never a pass banner, and it is one observation from one run. The real bearer token is never shown, only its length. Without a .env the toggle is disabled with the reason shown beside it, and nothing leaves the machine."
     ]
   }
 ];

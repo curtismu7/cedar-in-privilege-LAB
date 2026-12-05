@@ -169,9 +169,9 @@ test("the page says plainly the evaluator is not a Cedar engine and decides noth
 
 test("the Real line of the mode modal says what the Real run panel calls (scope, act.sub, block, hold) and what stays simulated, never the old act.sub-only line, and carries no measured statement", () => {
   const real = modeLine("real");
-  assert.match(real, /scope, act\.sub and block cases \(read-only calls\)/);
-  assert.match(real, /hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
-  assert.match(real, /Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons/);
+  assert.match(real, /calls your live door for the scope, act\.sub and block cases \(read-only calls; your words are not sent\)/);
+  assert.match(real, /hold case needs its own button \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
+  assert.match(real, /Step-up, claims, user, group and layered send nothing in Real/);
   assert.match(real, /not a Cedar engine/);
   assert.match(real, /decides nothing real/);
   assert.doesNotMatch(real, /Only the act\.sub probe is real|only when you press Run the real probe/i);
@@ -237,8 +237,8 @@ test("Real mode says plainly which cases stay simulated and that the page never 
   const kinds = shown("web/src/realKinds.js");
   assert.match(kinds, /Real \(owner completes\)/);
   assert.match(kinds, /never on this page/);
-  assert.match(shown("web/src/App.jsx"), /Real: calling a live door for the scope, act\.sub and block cases \(read-only\)/);
-  assert.match(shown("web/src/App.jsx"), /this page never approves\)\. Step-up, claims, user, group and layered stay simulated/);
+  assert.match(shown("web/src/App.jsx"), /Real: use cases and the chat call your live door for the scope, act\.sub and block cases \(read-only\)/);
+  assert.match(shown("web/src/App.jsx"), /this page never approves\)\. Step-up, claims, user, group and layered send nothing/);
   assert.match(shown("web/src/RealRunPanel.jsx"), /This page never approves/);
 });
 

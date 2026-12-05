@@ -83,9 +83,9 @@ describe("the Mock / Real toggle", () => {
     expect(JSON.parse(srv.calls.find((c) => c.path === "/api/mode").body)).toEqual({ source: "real" });
     await waitFor(() => expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("real"));
     expect(screen.getByTestId("mode-modal").textContent).toMatch(/not a Cedar engine/);
-    expect(screen.getByTestId("mode-modal").textContent).toMatch(/hold case \(one click mints a real hold/);
+    expect(screen.getByTestId("mode-modal").textContent).toMatch(/hold case needs its own button \(one click mints a real hold/);
     expect(screen.queryByTestId("sim-banner")).toBeNull();
-    expect(screen.getByTestId("real-on-hint").textContent).toMatch(/Real: calling a live door/);
+    expect(screen.getByTestId("real-on-hint").textContent).toMatch(/Real: use cases and the chat call your live door/);
     expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true");
     // switching back
     fireEvent.click(screen.getByTestId("mode-mock"));
@@ -159,7 +159,7 @@ describe("the case labels", () => {
     expect(screen.getByTestId("case-kind-hold").textContent).toBe("Real (owner completes)");
     expect(screen.getByTestId("case-kind-actsub").textContent).toBe("Real");
     expect(screen.getByTestId("case-kind-claims").textContent).toBe("Simulated");
-    expect(screen.getByTestId("case-kind-note-claims").textContent).toMatch(/Stays on the mock engine, also when Mode is Real\. Simulated: a custom claim needs a PingFederate claim mapping/);
+    expect(screen.getByTestId("case-kind-note-claims").textContent).toMatch(/Runs on the mock engine only: while Mode is Real nothing is sent for it\. Simulated: a custom claim needs a PingFederate claim mapping/);
     expect(screen.getByTestId("case-kind-note-actsub").textContent).toMatch(/Switch Mode to Real to run it\. Until then every run of this case is the mock/);
     expect(screen.getByTestId("case-kind-note-hold").textContent).toMatch(/you approve it on your phone or in the console, never on this page/);
   });
@@ -187,7 +187,7 @@ describe("the case labels", () => {
     expect(screen.getByTestId("case-kind-note-scope").textContent).toMatch(/Has a real counterpart, but it cannot run now: Real needs a local \.env/);
   });
 
-  it("in Real mode a simulated case keeps the mock engine and the panel says why, and the picked case follows the Case list", async () => {
+  it("in Real mode a simulated case sends nothing and the panel says why, and the picked case follows the Case list", async () => {
     fakeServer();
     render(<App />);
     fireEvent.click(await screen.findByTestId("mode-real"));
@@ -195,7 +195,7 @@ describe("the case labels", () => {
     expect(screen.getByTestId("real-run").getAttribute("data-kind")).toBe("owner-completes");   // case 1 is shown first
     fireEvent.change(screen.getByTestId("case-select"), { target: { value: "claims" } });
     await waitFor(() => expect(screen.getByTestId("real-run").getAttribute("data-kind")).toBe("simulated"));
-    expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/stays on the mock engine even though Mode is Real/);
+    expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/nothing is sent for it while Mode is Real/);
     expect(screen.getByTestId("real-simulated-reason").textContent).toMatch(/Owner action: map the claim/);
     expect(screen.getByTestId("real-run").textContent).toMatch(/case 5, Claims we protect/);
     fireEvent.change(screen.getByTestId("case-select"), { target: { value: "actsub" } });

@@ -106,15 +106,15 @@ describe("the page", () => {
     await waitFor(() => expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real"));
     const text = screen.getByTestId("mode-modal").textContent;
     expect(text).toMatch(/REAL/);
-    expect(text).toMatch(/scope, act\.sub and block cases \(read-only calls\)/);
-    expect(text).toMatch(/hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
-    expect(text).toMatch(/Step-up, claims, user, group and layered stay simulated, and so do the scenario buttons/);
+    expect(text).toMatch(/calls your live door for the scope, act\.sub and block cases \(read-only calls; your words are not sent\)/);
+    expect(text).toMatch(/hold case needs its own button \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
+    expect(text).toMatch(/Step-up, claims, user, group and layered send nothing in Real/);
     expect(text).not.toMatch(/Only the act\.sub probe is real/i);
     expect(text).not.toMatch(/Measured:/);
     const hint = screen.getByTestId("real-on-hint").textContent;
-    expect(hint).toMatch(/scope, act\.sub and block cases \(read-only\)/);
-    expect(hint).toMatch(/the hold case \(one click mints a real hold and a real PingID push to the approver; this page never approves\)/);
-    expect(hint).toMatch(/stay simulated, and so do the scenario buttons/);
+    expect(hint).toMatch(/use cases and the chat call your live door for the scope, act\.sub and block cases \(read-only\)/);
+    expect(hint).toMatch(/The hold case needs its own button \(a real PingID push; this page never approves\)/);
+    expect(hint).toMatch(/layered send nothing/);
     expect(hint).not.toMatch(/Only the act\.sub probe is real/i);
   });
 

@@ -33,6 +33,27 @@ export function summaryOf(run) {
   return calls.map((c) => (c.kind === "approval" ? (c.ok ? "approval recorded" : "step-up failed, no approval") : `${c.tool} ${c.verdict.toUpperCase()}`)).join(", ");
 }
 
+// Real mode (docs/specs/2026-12-05-real-chat.md): why a use case sends nothing, or null when its calls may go to the live door. `info` is the case's
+// record from /api/info. A hold is never started from here: each one is a real PingID push, so only the Real run panel's own button mints it.
+export function realRefusal(info) {
+  if (!info) return "Nothing was sent: the page has not learned what Real can run for this use case. Reload the page and try again.";
+  if (info.real === "simulated") return `Nothing was sent: this use case has no real counterpart. ${info.reason} Switch Mode to Mock to see it simulated.`;
+  if (!info.available) return `Nothing was sent: Real cannot run this use case now. ${info.reason}`;
+  if (info.real === "owner-completes") return "Nothing was sent: a hold never starts from a use case or a message, because each one is a real PingID push to the approver. Use \"Mint the hold on the live door\" in the Real run panel.";
+  return null;
+}
+
+// What a live run says, from the server's own result: its summary and what each judged call got. Never a pass banner.
+export function realReply(result, label) {
+  const got = (result.steps || []).filter((s) => s.expected !== "info").map((s) => `${s.tool}: ${s.observed || "not run"}${s.http != null ? `, HTTP ${s.http}` : ""}`).join(". ");
+  // "The door answered" only when a call reached it and a policy could have decided: not with no token, an unaccepted one or no readable reply.
+  const answered = (result.steps || []).some((s) => s.expected !== "info" && s.http != null && s.observed !== "token-rejected" && s.observed !== "unreadable");
+  const meaning = answered
+    ? `These are the case's fixed calls: your words chose none of them, and the "${label}" setup is the mock's, so the door answered with its own policies.`
+    : "No policy answered in this run. Your words were not sent.";
+  return `${result.summary} ${got}. ${meaning} The details are in the Real run panel.`;
+}
+
 // The exchanges the trace panel draws: the ones the server named for an Ask, else one per gateway call of a scenario run.
 function exchangesOf(run, exchanges) {
   if (exchanges) return exchanges;
@@ -131,9 +152,11 @@ function RunPanels({ run, exchanges, askToken, panel, setPanel }) {
 // The Agent run tab (the fleet's standard agent interface, docs/specs/2026-11-28-agent-run-cedar.md). Two ways to start a run, one place to watch it:
 // a scenario button (the use-case bar above, App.jsx) runs that scenario's own scripted calls; a typed or picked prompt asks the scripted agent, which
 // plans tools and calls the door. Either way the hops come from the server (`run.hops`, demo-hop/1) and the reply is derived from the run.
+// In Real mode (`real`) none of those reach the mock: the case goes to the live door through POST /api/real/run {case}, or nothing is sent; the
+// typed text is shown in the turn and never sent. `realPanel` (the Real run panel) is then the evidence column.
 // scenarios / cases / onPick: the All prompts list (criterion 21). Every use case's prompt, grouped by case; a pick sets that use case (onPick, the
 // door's policies and token) and asks its prompt in the same step, through ask(), the handler Send uses. Owner 2026-12-05: "ask, plus prompts".
-export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0, scenarios = [], cases = [], onPick = null }) {
+export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressKey = 0, scenarios = [], cases = [], onPick = null, real = false, realCases = null, realPanel = null, panelCalling = false, onRealResult = null, onRealBusy = null }) {
   const [run, setRun] = useState({ hops: [], key: 0, raw: null, exchanges: null, via: null });
   const [turns, setTurns] = useState([]);
   const [history, setHistory] = useState([]);
@@ -150,6 +173,8 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
   const seq = useRef(0);
   const pending = useRef(null);           // the run whose end the page still has to announce (cip:run-end), with its turn id
   const lastReq = useRef(null);           // what Retry repeats
+  const realFlight = useRef(false);       // one real request out at a time from this chat
+  const wasReal = useRef(real);
   const askOnPick = useRef(null);         // { id, prompt }: an All prompts pick waiting for its use case to arrive; it asks, it does not run the scenario
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
 
@@ -217,6 +242,34 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     });
   };
 
+  const say = (you, text) => setTurns((t) => [...t, { id: ++seq.current, you, who: "Agent", text }]);
+
+  const showCase = (id) => window.dispatchEvent(new CustomEvent("cip:case", { detail: id }));   // the Real run panel follows the Case list
+
+  const realRun = async (sc, you) => {
+    const refusal = realRefusal((realCases || []).find((c) => c.id === sc.case) || null);
+    if (refusal) { showCase(sc.case); say(you, refusal); return; }
+    if (realFlight.current || panelCalling) { say(you, "A real run is still going. Nothing was sent: wait for it, then try again."); return; }
+    showCase(sc.case);
+    const mine = ++gen.current;
+    const id = ++seq.current;
+    realFlight.current = true;
+    setError(null);
+    setTurns((t) => [...t, { id, you, working: true }]);
+    if (onRealBusy) onRealBusy(sc.case);
+    window.dispatchEvent(new CustomEvent("cip:run-start"));
+    const res = await postJson("/api/real/run", { case: sc.case });
+    realFlight.current = false;
+    if (onRealBusy) onRealBusy(null);
+    if (mine !== gen.current) { announceEnd(true); return; }   // a Reset or a Mode switch took over: the late reply is dropped
+    const ok = res.status === 200 && Boolean(res.body && res.body.verdict);
+    if (ok && onRealResult) onRealResult(res.body);
+    showCase(sc.case);   // another use case may have been pressed meanwhile: the panel shows the case this reply is about
+    const text = ok ? realReply(res.body, sc.label) : `The real call did not run: ${res.body && res.body.error ? `${res.body.error}: ` : ""}${failureText(res.status, res.body)}`;
+    setTurns((t) => t.map((x) => (x.id === id ? { ...x, working: false, who: "Agent", text } : x)));
+    announceEnd(ok);
+  };
+
   const runScenario = (sc, stepUp) => start({ scenario: sc.id, ...(stepUp ? { stepUp } : {}) }, { url: "/api/run", you: `Run: ${sc.label}` });
 
   // The scenario the viewer picked in the use-case bar runs at once (a step-up scenario first asks the approver's factor).
@@ -226,6 +279,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     const picked = askOnPick.current;
     askOnPick.current = null;
     if (picked && picked.id === scenario.id) { setStepPending(null); ask(picked.prompt); return; }
+    if (real) { setStepPending(null); realRun(scenario, `Run: ${scenario.label}`); return; }
     if (scenario.stepUp) {
       supersede(); gen.current += 1; setStepPending(scenario); setStepFactor("push"); setStepOtp("");
       setTurns((t) => [...t, { id: ++seq.current, you: `Run: ${scenario.label}`, who: "Agent", text: "This scenario's approval needs the approver's step-up (mock PingID). Pick the factor below, then run.", outcome: "HOLD", stepUpAsk: true }]);
@@ -246,12 +300,26 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     if (drawing) announceEnd(true);   // the run that was still being drawn never got its end: a page waiting on it must not wait for ever
   }, [resetKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A Mode switch empties the chat: no mock turn sits under a Real header, or a real one under Mock.
+  useEffect(() => {
+    if (wasReal.current === real) return;
+    wasReal.current = real;
+    gen.current += 1;
+    const drawing = pending.current;
+    pending.current = null;
+    lastReq.current = null;
+    setRun((r) => ({ hops: [], key: r.key + 1, raw: null, exchanges: null, via: null }));
+    setTurns([]); setHistory([]); setSelected(null); setError(null); setAnswer(null); setStepPending(null);
+    if (drawing) announceEnd(true);
+  }, [real]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Typed text before a use case is picked: the door decides, not the prompt, so the agent asks which use case to try, naming three; nothing is sent.
   const noDoor = (text) => {
     setHistory((h) => [...h, text]);
     const names = scenarios.filter((s, i) => scenarios.findIndex((x) => x.case === s.case) === i).slice(0, 3).map((s) => `"${s.label}"`);   // the first use case of the first three cases
     const examples = names.length ? `, for example ${names.slice(0, -1).join(", ")}${names.length > 1 ? " or " : ""}${names.at(-1)}` : "";
-    setTurns((t) => [...t, { id: ++seq.current, you: text, who: "Agent", text: `Which use case should I try that on? Each one puts different Cedar policies, and a different token, on the door. Pick a prompt from All prompts${examples}, or pick a use case above and type it again.` }]);
+    const why = real ? "Each one runs its own fixed calls on your live door, or sends nothing." : "Each one puts different Cedar policies, and a different token, on the door.";
+    setTurns((t) => [...t, { id: ++seq.current, you: text, who: "Agent", text: `Which use case should I try that on? ${why} Pick a prompt from All prompts${examples}, or pick a use case above and type it again.` }]);
   };
 
   const pickPrompt = (s) => {
@@ -276,6 +344,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     if (!text || text.length > MAX_PROMPT) return;
     if (!scenario) { noDoor(text); return; }
     setHistory((h) => [...h, text]);
+    if (real) return realRun(scenario, text);
     setFactor("push"); setOtp("");
     return start({ prompt: text, scenario: scenario.id }, { url: "/api/agent/ask", you: text, tell: askReply });
   };
@@ -358,7 +427,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
   const last = turns[turns.length - 1];
   const finished = live.done || live.held ? (live.held && !live.done ? "HOLD" : outcomeOf(run.raw)) : null;
   const reply = finished ? { outcome: finished, text: summaryOf(run.raw) } : null;   // no verdict banner for a run in which nothing reached the door
-  const status = busy || live.playing ? "running" : live.held || stepPending ? "held" : live.done ? (finished === "DENY" ? "refused" : "done") : "ready";
+  const status = busy || live.playing ? "running" : real ? "ready" : live.held || stepPending ? "held" : live.done ? (finished === "DENY" ? "refused" : "done") : "ready";
 
   const prompts = (scenario && scenario.prompts) || [];
   const chips = scenario
@@ -366,7 +435,7 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
     : undefined;
 
   const children = run.raw && (live.done || live.held) ? <RunPanels run={run.raw} exchanges={run.exchanges || []} askToken={run.via === "ask"} panel={panel} setPanel={setPanel} /> : null;
-  const submit = useCallback((text) => ask(text), [scenario, answer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = useCallback((text) => ask(text), [scenario, answer, real, realCases, panelCalling]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div data-testid="agent-run-tab">
@@ -378,10 +447,15 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
       )}
       <AgentRunLayout
         agent={<AgentColumn
-          agent={{ initials: "AG", name: "Scripted agent", actingFor: org ? String(org) : "a person (simulated)" }}
+          agent={real
+            ? { initials: "AG", name: "Scripted runner", actingFor: "no user (its own client credentials)" }
+            : { initials: "AG", name: "Scripted agent", actingFor: org ? String(org) : "a person (simulated)" }}
           now={nowOf(live)}
           status={status}
-          starter={{
+          starter={real ? {
+            title: "Real calls on your door",
+            blurb: "A use case button, a picked prompt or a typed message runs that case's fixed read-only calls on the live door named in your .env. Your words are not sent and do not choose the tools, the token or the host. A hold never starts from here, and a case with no real counterpart sends nothing."
+          } : {
             title: "A scripted agent at the Cedar door",
             blurb: "Pick a prompt from All prompts and the agent asks it on that use case's door, or pick a use case above (it runs at once) and type what you would ask an AI agent. The agent is scripted (no model, no network): it picks tools (count, list, search) and calls the mock door. The door setup decides the rest, not the prompt: try asking it to ignore the policies."
           }}
@@ -391,9 +465,9 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
           picker={picker}
           composer={{
             kind: "chat", onSubmit: submit, running: live.playing || busy, maxLength: MAX_PROMPT, history,
-            placeholder: scenario ? scenario.prompt : "Type a request, or pick from All prompts"
+            placeholder: real && scenario ? "Type anything. It is not sent." : scenario ? scenario.prompt : "Type a request, or pick from All prompts"
           }} />}
-        evidence={<EvidenceColumn
+        evidence={real ? <div className="real-column">{realPanel}</div> : <EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
           working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={last ? [last] : []}
           decision={reply}>

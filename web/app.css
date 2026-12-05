@@ -149,6 +149,10 @@ main {
   border-top-color: var(--status-info);
 }
 
+/* Real mode: the Real run panel takes the evidence column's place beside the chat (same flex share as the shared .evcol). */
+.real-column { flex: 999 1 360px; min-width: 0; max-width: 100%; }
+.real-column > .card { margin: 0; }
+
 .intro h1 {
   margin: 0 0 8px;
   font-size: 1.35rem;
