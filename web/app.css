@@ -15,7 +15,9 @@
 }
 
 /* The name may wrap to two lines when room runs out; the tight line height keeps the bar within 64px when it does. */
-.shell-brand  { font-weight: 700; min-width: 0; line-height: 1.15; }
+.shell-brand  { font-weight: 700; line-height: 1.15; }
+/* Never narrower than its longest word: the shared sheet allows zero, and the tabs then draw over the name. */
+.shell-bar .shell-brand { min-width: min-content; }
 
 /* The case picker: one case shows at a time; the dropdown sits above it. */
 .case-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; font-weight: 600; max-width: 100%; min-width: 0; }
@@ -74,24 +76,29 @@
   font-weight: 700;
 }
 
-/* One row down to 900px: the tool labels go first, then the spacing, the mark and the version button. */
-@container shell (max-width: 1599px) {
+/* One row down to 900px: the tool labels go first, then the spacing; then four items move into the Menu sheet. Nothing is
+   hidden without the Menu button showing. */
+@container shell (max-width: 1399px) {
   .shell-bar .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
-
-@container shell (max-width: 1199px) {
-  .shell-bar .shell-brand { flex: 1 1 0; }
   .shell-nav { gap: 0; }
   .shell-nav a { padding: 4px; font-size: 0.8125rem; }
   .shell-bar .top-menu__row { gap: 2px; }
   .shell-bar .seg button { padding-inline: 7px; }
   .shell-bar .tbtn.tbtn--squeeze, .shell-bar .tbtn.tbtn--icon { padding-inline: 7px; }
-  .shell-bar .top-menu__row > .verify { display: none; }
 }
 
-/* The bar is the window less its gutters: this is a window of about 880 to 1030px. Narrower may use two rows, so it comes back. */
-@container shell (min-width: 850px) and (max-width: 999px) {
-  .shell-bar .top-menu__row > [data-testid="version"] { display: none; }
+@container shell (max-width: 1199px) {
+  .shell-bar .shell-brand { flex: 1 1 0; }
+  .shell-bar .top-menu__row > [data-testid="talk-track-toggle"],
+  .shell-bar .top-menu__row > [data-testid="version"],
+  .shell-bar .top-menu__row > [data-testid="reset"],
+  .shell-bar .top-menu__row > .verify { display: none; }
+  .shell-bar .top-menu__row > .tbtn.shell__menu { display: inline-flex; }
+}
+
+/* A sheet left open while the window widens would have no button to close it. */
+@container shell (min-width: 1200px) {
+  .shell-bar .top-menu .sheet { display: none; }
 }
 
 /* Phone: the name, Mode and the Menu button. The tabs, Shelf and the mark are in the sheet. */
@@ -99,6 +106,12 @@
   .shell-bar .shell-nav,
   .shell-bar .top-menu__row > .shelf-link,
   .shell-bar .top-menu__row > .verify { display: none; }
+}
+
+/* The narrowest phones: the name and the tools still share one line. A media query, because the bar cannot be styled by its own container. */
+@media (max-width: 340px) {
+  .shell-bar { gap: 4px 6px; padding-inline: 8px; }
+  .shell-bar .seg button { padding-inline: 5px; }
 }
 
 /* This lab's own controls, under the header. */

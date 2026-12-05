@@ -25,9 +25,13 @@ const TABS = [
   ["evidence", "Measured"]
 ];
 
-// A tab picked in the phone sheet closes the sheet. The shared menu keeps that state to itself, so its own button is pressed.
+// A tab picked in the Menu sheet closes the sheet. The shared menu keeps that state to itself, so its own button is pressed;
+// focus goes to that button, or it would fall to the page with the closed sheet.
 function closeMenuOnTab(e) {
-  if (e.target.closest('[data-testid="menu-sheet"] .sheet__nav a')) e.currentTarget.querySelector('[data-testid="menu-button"]')?.click();
+  if (!e.target.closest('[data-testid="menu-sheet"] .sheet__nav a')) return;
+  const button = e.currentTarget.querySelector('[data-testid="menu-button"]');
+  button?.click();
+  button?.focus();
 }
 
 // The version the header shows: package.json's, fixed at build time (vite.config.js).

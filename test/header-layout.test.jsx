@@ -36,6 +36,18 @@ describe("header layout", () => {
     expect(css).toMatch(/^\.shell-bar \{[^}]*position: relative;/m);
   });
 
+  // Heights and overlap need a real browser; these pin the rules whose absence caused them.
+  it("the name cannot be squeezed under the tabs, and whatever leaves the row is behind a visible Menu button", () => {
+    const css = readFileSync(join(process.cwd(), "web", "app.css"), "utf8");
+    expect(css).toMatch(/\.shell-bar \.shell-brand \{ min-width: min-content; \}/);
+    expect(css).toMatch(/\.top-menu__row > \.sheet__nav \{ display: none; \}/);
+    const blocks = css.split(/^@container /m).slice(1).map((b) => b.slice(0, b.indexOf("\n}")));
+    const hiding = blocks.filter((b) => /(data-testid="(version|reset|talk-track-toggle)"\]|> \.verify)/.test(b));
+    expect(hiding.length).toBeGreaterThan(0);
+    // a block either shows the Menu button itself, or is the phone block, where the shared sheet shows it
+    for (const b of hiding) expect(/\.tbtn\.shell__menu \{ display: inline-flex; \}/.test(b) || b.startsWith("shell (max-width: 599px)")).toBe(true);
+  });
+
   it("the header holds no lab controls: Speed, Demo/Story and the Real reason sit under it", async () => {
     render(<App />);
     const reason = await screen.findByTestId("real-reason");
@@ -54,6 +66,7 @@ describe("header layout", () => {
     for (const name of ["Agent run", "Tour", "Set up", "Is / Is not", "Measured"]) expect(sheet.getByRole("link", { name })).toBeTruthy();
     fireEvent.click(sheet.getByRole("link", { name: "Is / Is not" }));
     await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByTestId("menu-button"));
     expect(document.getElementById("pane-is").hidden).toBe(false);
     expect(document.getElementById("pane-agent").hidden).toBe(true);
   });
