@@ -256,11 +256,14 @@ export default function AgentRunTab({ scenario, resetKey, speed = 1, org, pressK
 
   const pickPrompt = (s) => {
     if (scenario && scenario.id === s.id) { ask(s.prompt); return; }
+    if (!onPick) return;   // nobody to set the use case: never leave a pick waiting for a scenario change it did not cause
     askOnPick.current = { id: s.id, prompt: s.prompt };
-    if (onPick) onPick(s);
+    onPick(s);
   };
   const caseTitle = new Map(cases.map((c) => [c.id, c.title]));
-  const picker = scenarios.length ? {
+  // An item reads "label: prompt" because several use cases share one prompt; so the shared "· tried" mark (which matches the prompt alone) does not
+  // show here, on purpose: marking one would mark every use case with the same words.
+  const picker = scenarios.length && onPick ? {
     heading: "All prompts", label: "All prompts",
     groups: [...new Set(scenarios.map((s) => s.case))].map((id) => ({
       label: caseTitle.get(id) || id,

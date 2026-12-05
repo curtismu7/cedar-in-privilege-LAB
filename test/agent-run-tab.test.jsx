@@ -71,6 +71,26 @@ describe("the Agent run tab: All prompts", () => {
     expect(within(screen.getByTestId("turns")).getAllByText(byId("group-2-right").prompt).length).toBeGreaterThan(0);
   });
 
+  it("a pick of a step-up use case asks (the approval card carries the step-up), with no step-up panel and no scripted run", async () => {
+    const sent = mockServer();
+    render(<Wired />);
+    pick("stepup-1-approve");
+    await waitFor(() => expect(sent).toEqual([{ path: "/api/agent/ask", prompt: byId("stepup-1-approve").prompt, scenario: "stepup-1-approve" }]));
+    expect(screen.queryByTestId("stepup-panel")).toBeNull();
+  });
+
+  it("a pick of another use case while one is active moves to it and asks once, no scripted run of either", async () => {
+    const sent = mockServer();
+    render(<Wired start={view("scope-2-with")} />);
+    await drawn();
+    await waitFor(() => expect(screen.getByTestId("wtt-select").disabled).toBe(false), { timeout: 8000 });
+    const before = sent.length;
+    pick("group-1-wrong");
+    await waitFor(() => expect(sent.length).toBe(before + 1));
+    expect(sent.at(-1)).toEqual({ path: "/api/agent/ask", prompt: byId("group-1-wrong").prompt, scenario: "group-1-wrong" });
+    expect([...screen.getByTestId("wtt-select").options].find((o) => o.value === "group-1-wrong").textContent).toContain(byId("group-1-wrong").prompt);
+  });
+
   it("a pick of the use case already chosen sends its prompt again, without re-running the scenario", async () => {
     const sent = mockServer();
     render(<Wired start={view("scope-2-with")} />);
@@ -201,7 +221,9 @@ describe("the Agent run tab: typing a prompt asks the scripted agent", () => {
     await drawn();
     expect(screen.queryByTestId("prompt-suggestions")).toBeNull();
     expect(within(screen.getByTestId("wtt")).getAllByRole("button").map((b) => b.textContent)).toEqual(byId("scope-1-without").prompts);
-    fireEvent.click(within(screen.getByTestId("wtt")).getAllByRole("button")[2]);
+    const chip = () => within(screen.getByTestId("wtt")).getAllByRole("button")[2];
+    await waitFor(() => expect(chip().getAttribute("aria-disabled")).toBeNull(), { timeout: 8000 });   // chips are locked while the run draws
+    fireEvent.click(chip());
     await waitFor(() => expect(sent.at(-1).path).toBe("/api/agent/ask"));
     expect(sent.at(-1).prompt).toBe(byId("scope-1-without").prompts[2]);
   });
