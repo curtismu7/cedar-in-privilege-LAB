@@ -22,7 +22,7 @@ column on the left, evidence column (Sequence, Movie reel, Topology, Tokens) on 
 Tab order: Agent run (`#agent`, default when the hash is empty) | Tour (`#flow`) | Set up | Is / Is not | Measured. Roles are `tablist` / `tab` with `aria-selected`.
 
 ## Decisions I made (say if you want one changed)
-1. **A scenario button runs the scenario's own scripted calls** (as today); **typing a prompt (or picking a "possible prompt") runs the Ask path**. Both answer in the same two columns, so there is one place to look.
+1. **A scenario button runs the scenario's own scripted calls** (as today); **typing a prompt (or picking a "possible prompt") runs the Ask path**. Both answer in the same two columns, so there is one place to look. *(Superseded 2026-12-05: the fill-only "possible prompts" drop-down is gone; All prompts sends, see AI-DEMO-Standalone `docs/specs/2026-12-05-chat-consistency.md`.)*
 2. **The engine names its hops**: `server/src/hopsOf.js` maps the mock door's own steps (token request, sign-in check, Cedar policy check, tool result, human approval, step-up) to `demo-hop/1`. Nothing is invented; old response fields are untouched; `run.hops` is new.
 3. A hold is a `held` hop; once a person approves, the earlier hold hop becomes `obligation` (needs approval, satisfied) so the reveal carries on, and the run continues with the approval and the retry.
 4. FlowSim stays on `reactflow` v11 in the Tour tab; the standard's views use `@xyflow/react` ^12.12 (MIT, maintained by xyflow). Both are bundled for now. Porting FlowSim is out of scope.

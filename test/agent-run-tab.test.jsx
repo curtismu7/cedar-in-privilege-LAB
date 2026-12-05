@@ -6,7 +6,7 @@ import React from "react";
 import AgentRunTab, { outcomeOf, summaryOf } from "../web/src/AgentRunTab.jsx";
 import { setJsonView } from "../web/src/components/JsonPane.jsx";
 import { askAgent, runScenario } from "../server/src/index.js";
-import { SCENARIOS } from "../server/src/scenarios.js";
+import { CASES, SCENARIOS } from "../server/src/scenarios.js";
 import { CAN_DO } from "../server/src/agent.js";
 
 beforeAll(() => {
@@ -45,14 +45,73 @@ const banner = () => document.querySelector("[data-testid=verdict-banner]");
 const said = (re) => waitFor(() => expect(lastAnswer()).toMatch(re), { timeout: 8000 });
 const drawn = () => waitFor(() => expect(screen.getByTestId("run-calls")).toBeTruthy(), { timeout: 8000 });
 
-describe("the Agent run tab: a scenario runs at once", () => {
-  it("with no scenario picked: the starter shows, a typed prompt gets an honest answer and no request is made", () => {
+// The page as App wires it: the All prompts list sets the use case (onPick) and the tab asks its prompt.
+function Wired({ start = null }) {
+  const [active, setActive] = React.useState(start);
+  return <AgentRunTab scenario={active} scenarios={SCENARIOS.map((s) => view(s.id))} cases={CASES} onPick={setActive} resetKey={0} />;
+}
+const pick = (id) => fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: id } });
+
+// Criterion 21, one handler for typed and picked text (AI-DEMO-Standalone docs/specs/2026-12-05-chat-consistency.md; owner 2026-12-05: ask, plus prompts).
+describe("the Agent run tab: All prompts", () => {
+  it("lists every use case's prompt, grouped by case", () => {
+    mockServer();
+    render(<Wired />);
+    const options = [...screen.getByTestId("wtt-select").options].filter((o) => o.value);
+    expect(options.map((o) => o.value)).toEqual(CASES.flatMap((c) => SCENARIOS.filter((s) => s.case === c.id).map((s) => s.id)));
+    expect([...screen.getByTestId("wtt-select").querySelectorAll("optgroup")].map((g) => g.label)).toEqual(CASES.map((c) => c.title));
+  });
+
+  it("a pick with no use case chosen sets that use case and sends its prompt in one step (no scripted scenario run)", async () => {
     const sent = mockServer();
-    render(<AgentRunTab scenario={null} resetKey={0} />);
+    render(<Wired />);
+    pick("group-2-right");
+    await waitFor(() => expect(sent).toEqual([{ path: "/api/agent/ask", prompt: byId("group-2-right").prompt, scenario: "group-2-right" }]));
+    await drawn();
+    expect(within(screen.getByTestId("turns")).getAllByText(byId("group-2-right").prompt).length).toBeGreaterThan(0);
+  });
+
+  it("a pick of a step-up use case asks (the approval card carries the step-up), with no step-up panel and no scripted run", async () => {
+    const sent = mockServer();
+    render(<Wired />);
+    pick("stepup-1-approve");
+    await waitFor(() => expect(sent).toEqual([{ path: "/api/agent/ask", prompt: byId("stepup-1-approve").prompt, scenario: "stepup-1-approve" }]));
+    expect(screen.queryByTestId("stepup-panel")).toBeNull();
+  });
+
+  it("a pick of another use case while one is active moves to it and asks once, no scripted run of either", async () => {
+    const sent = mockServer();
+    render(<Wired start={view("scope-2-with")} />);
+    await drawn();
+    await waitFor(() => expect(screen.getByTestId("wtt-select").disabled).toBe(false), { timeout: 8000 });
+    const before = sent.length;
+    pick("group-1-wrong");
+    await waitFor(() => expect(sent.length).toBe(before + 1));
+    expect(sent.at(-1)).toEqual({ path: "/api/agent/ask", prompt: byId("group-1-wrong").prompt, scenario: "group-1-wrong" });
+    expect([...screen.getByTestId("wtt-select").options].find((o) => o.value === "group-1-wrong").textContent).toContain(byId("group-1-wrong").prompt);
+  });
+
+  it("a pick of the use case already chosen sends its prompt again, without re-running the scenario", async () => {
+    const sent = mockServer();
+    render(<Wired start={view("scope-2-with")} />);
+    await drawn();
+    await waitFor(() => expect(screen.getByTestId("wtt-select").disabled).toBe(false), { timeout: 8000 });   // locked while the run draws
+    const before = sent.length;
+    pick("scope-2-with");
+    await waitFor(() => expect(sent.length).toBe(before + 1));
+    expect(sent.at(-1)).toEqual({ path: "/api/agent/ask", prompt: byId("scope-2-with").prompt, scenario: "scope-2-with" });
+  });
+});
+
+describe("the Agent run tab: a scenario runs at once", () => {
+  it("with no scenario picked: the starter shows, a typed prompt gets the agent's question naming use cases to try, and no request is made", () => {
+    const sent = mockServer();
+    render(<Wired />);
     expect(screen.getByTestId("starters")).toBeTruthy();
     expect(screen.getByTestId("evidence-count").textContent).toBe("nothing run yet");
     typeAndSend("search the index");
-    expect(lastAnswer()).toMatch(/Pick a use case above first/);
+    expect(lastAnswer()).toMatch(/Which use case/);
+    expect(lastAnswer()).toContain(`"${SCENARIOS[0].label}"`);
     expect(sent).toEqual([]);
   });
 
@@ -156,18 +215,15 @@ describe("the Agent run tab: typing a prompt asks the scripted agent", () => {
     await waitFor(() => expect(lastAnswer()).toBe(CAN_DO));
   });
 
-  it("the possible prompts: three phrasings of this use case in the drop-down (picking one fills the box, it does not send) and as What to type chips (one sends)", async () => {
+  it("the possible prompts: three phrasings of this use case as What to type chips (one sends); no fill-only list", async () => {
     const sent = mockServer();
     render(<AgentRunTab scenario={view("scope-1-without")} resetKey={0} />);
     await drawn();
-    const list = screen.getByTestId("prompt-suggestions");
-    expect([...list.options].filter((o) => o.value).map((o) => o.textContent)).toEqual(byId("scope-1-without").prompts);
-    const before = sent.length;
-    fireEvent.change(list, { target: { value: "s1" } });
-    expect(screen.getByTestId("composer-input").value).toBe(byId("scope-1-without").prompts[1]);
-    expect(sent.length).toBe(before);
+    expect(screen.queryByTestId("prompt-suggestions")).toBeNull();
     expect(within(screen.getByTestId("wtt")).getAllByRole("button").map((b) => b.textContent)).toEqual(byId("scope-1-without").prompts);
-    fireEvent.click(within(screen.getByTestId("wtt")).getAllByRole("button")[2]);
+    const chip = () => within(screen.getByTestId("wtt")).getAllByRole("button")[2];
+    await waitFor(() => expect(chip().getAttribute("aria-disabled")).toBeNull(), { timeout: 8000 });   // chips are locked while the run draws
+    fireEvent.click(chip());
     await waitFor(() => expect(sent.at(-1).path).toBe("/api/agent/ask"));
     expect(sent.at(-1).prompt).toBe(byId("scope-1-without").prompts[2]);
   });
