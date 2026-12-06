@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { redact, claimDiff, enrichHop, validateHop, factFor } from './hopDetail.mjs';
+import { redact, claimDiff, enrichHop, validateHop, factFor, fillSpec } from './hopDetail.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const catalog = JSON.parse(fs.readFileSync(path.join(here, 'hop-catalog.json'), 'utf8'));
@@ -23,7 +23,7 @@ test('every catalog entry has a spec with refs or an explicit none', () => {
 
 test('catalog carries no real hosts: only .example/.invalid or spec sites', () => {
   const urls = JSON.stringify(catalog).match(/https?:\/\/[^\s"]+/g) ?? [];
-  const ok = /^https:\/\/(www\.rfc-editor\.org|openid\.net|modelcontextprotocol\.io|a2a-protocol\.org|docs\.oasis-open\.org)\//;
+  const ok = /^https:\/\/(www\.rfc-editor\.org|openid\.net|modelcontextprotocol\.io|a2a-protocol\.org|docs\.oasis-open\.org|personalagentprotocol\.org|datatracker\.ietf\.org)\//;
   for (const u of urls) assert.match(u, ok);
   assert.doesNotMatch(JSON.stringify(catalog), /ping-devops|localhost|127\.0\.0\.1/);
 });
@@ -164,4 +164,87 @@ test('error verdict: a hop that could not complete is valid, says "failed" and n
   assert.match(lanes, /VERDICT_WORD = \{[^}]*\bdeny: "denied"/, 'deny keeps its own word');
   const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
   assert.match(readme, /ok \| deny \| held \| obligation \| skip \| error/, 'README lists the error verdict');
+});
+
+// Catalog text names the hop's own sender and receiver (owner, 2026-12-06): {from}/{to} filled from opts.names.
+test('fillSpec fills {from} and {to} with "the <name>" from names', () => {
+  const s = fillSpec({ mandate: 'From {from}.', why: 'Sent to {to}.', failure: '{from} then {to}.' }, { from: 'bff', to: 'agent' }, { bff: 'BFF', agent: 'agent' });
+  assert.deepEqual(s, { mandate: 'From the BFF.', why: 'Sent to the agent.', failure: 'the BFF then the agent.' });
+});
+
+test('fillSpec capitalises {From} and {To} for the start of a sentence', () => {
+  const s = fillSpec({ why: '{From} hands it to {to}. {To} answers.' }, { from: 'bff', to: 'idp' }, { bff: 'BFF', idp: 'Mock IdP' });
+  assert.equal(s.why, 'The BFF hands it to the Mock IdP. The Mock IdP answers.');
+});
+
+test('fillSpec defaults a name to the lane label a viewer sees (lanes.js), else the id with - and _ as spaces', () => {
+  const s = fillSpec({ why: '{From} asks {to}.' }, { from: 'mcp-as', to: 'resource_server' });
+  assert.equal(s.why, 'The MCP auth server asks the resource server.');
+  assert.equal(fillSpec({ why: '{From} hands it to {to}.' }, { from: 'bff', to: 'idp' }).why, 'The BFF hands it to the identity provider.', 'idp reads true in Mock and Real');
+  assert.equal(fillSpec({ why: 'to {to}' }, { from: 'a', to: 'constructor' }, {}).why, 'to the constructor', 'an inherited key is not a name');
+});
+
+test('every actor lanes.js labels has a default name here, so a lab that wires no names still reads the lane label', () => {
+  const lanes = fs.readFileSync(path.join(here, '..', 'evidence', 'lanes.js'), 'utf8');
+  const table = lanes.slice(lanes.indexOf('export const ACTORS = {'), lanes.indexOf('\n};', lanes.indexOf('export const ACTORS = {')));
+  const ids = [...table.matchAll(/^\s*"?([\w-]+)"?: \{ label: "([^"]+)"/gm)];
+  assert.ok(ids.length > 15);
+  // idp: the lane says "Mock IdP" in Mock only (lanes.js REAL); catalog text is the same in both modes, so it says "identity provider".
+  for (const [, id, label] of ids.filter(([, i]) => i !== 'idp')) {
+    const filled = fillSpec({ why: '{to}' }, { to: id }).why.replace(/^the /, '');
+    assert.equal(filled.toLowerCase(), label.toLowerCase(), `${id}: default name ${filled} differs from the lane label ${label}`);
+  }
+});
+
+test('a name can bring its own article, or none (a product name)', () => {
+  const h = { from: 'authorize', to: 'idp' };
+  assert.equal(fillSpec({ why: '{From} asks {to}.' }, h, { authorize: { label: 'PingOne Authorize', article: '' }, idp: 'the PingOne token endpoint' }).why, 'PingOne Authorize asks the PingOne token endpoint.');
+});
+
+test('enrichHop fills placeholders in the narrative and the fact too', () => {
+  const cat = { kinds: { k: { title: '{From} to {to}', fact: 'reached {to}', spec: { none: true, why: 'x', failure: 'y' } } } };
+  const h = enrichHop({ n: 1, kind: 'k', from: 'browser', to: 'agent' }, cat);
+  assert.equal(h.narrative, 'The browser to the agent');
+  assert.equal(h.fact, 'reached the agent');
+});
+
+test('fillSpec and enrichHop never mutate the catalog; other fields pass through', () => {
+  const before = JSON.stringify(catalog);
+  const h = enrichHop({ n: 1, kind: 'prompt', from: 'browser', to: 'agent' }, catalog, {}, { names: { agent: 'Poppy agent' } });
+  assert.equal(h.spec.why.includes("words to the Poppy agent."), true);
+  assert.equal(h.spec.none, true);
+  const r = enrichHop({ n: 2, kind: 'agent-receive', from: 'bff', to: 'agent' }, catalog);
+  assert.match(r.spec.why, /^The BFF hands the request to the agent, which/);
+  assert.equal(JSON.stringify(catalog), before);
+  const spec = { why: '{to}', refs: [{ label: 'x', url: 'https://example.invalid/' }] };
+  const out = fillSpec(spec, { to: 'api' });
+  assert.equal(spec.why, '{to}');
+  assert.equal(out.refs, spec.refs);
+});
+
+// Criterion 22: catalog text never names an actor the hop's from/to does not have. A kind whose text uses a placeholder has a sender or
+// receiver that differs from lab to lab, so every actor it names must come through {from}/{to}: filled with two made-up actors, the text
+// may name no known actor at all.
+// "browser storage" is a place, not an actor.
+const ACTOR_WORDS = /\b(browser(?! storage)|BFF|back end|agent|gateway|IdP|identity provider|authorize|MCP server|MCP tool)\b/i;
+const TEXT = (e) => [['title', e.title], ['fact', e.fact], ...['mandate', 'why', 'failure'].map((f) => [`spec.${f}`, e.spec?.[f]])].filter(([, t]) => typeof t === 'string');
+test('catalog text uses placeholders, not a fixed actor, for the hop\'s sender and receiver', () => {
+  const varying = [];
+  for (const [k, e] of Object.entries(catalog.kinds)) {
+    for (const [f, t] of TEXT(e)) {
+      assert.doesNotMatch(t, /\bBFF\b/, `${k}.${f} names the BFF: use {from}/{to}`);
+      for (const m of t.match(/\{[^}]*\}/g) ?? []) assert.ok(['{from}', '{to}', '{From}', '{To}'].includes(m), `${k}.${f}: unknown placeholder ${m}`);
+    }
+    if (TEXT(e).some(([, t]) => /\{(from|to|From|To)\}/.test(t))) varying.push(k);
+  }
+  assert.ok(varying.includes('website') && varying.includes('prompt') && varying.includes('agent-receive'), varying.join(', '));
+  for (const k of varying) {
+    const h = enrichHop({ n: 1, kind: k, from: 'x-from', to: 'x-to' }, catalog, {}, { names: { 'x-from': 'sender', 'x-to': 'receiver' } });
+    for (const [f, t] of [['title', h.title], ['narrative', h.narrative]]) assert.doesNotMatch(t, /[{}]/, `${k}.${f} leaves no placeholder after filling`);
+    // The title is the kind's short name (agent-receive is "Agent"); the fact and the spec text are the sentences a viewer reads.
+    for (const [f, t] of [['fact', h.fact], ...['mandate', 'why', 'failure'].map((x) => [`spec.${x}`, h.spec?.[x] ?? ''])]) {
+      assert.doesNotMatch(t, /[{}]/, `${k}.${f} leaves no placeholder after filling`);
+      assert.doesNotMatch(t, ACTOR_WORDS, `${k}.${f} names a fixed actor: "${t}"; use {from}/{to}`);
+    }
+  }
 });
