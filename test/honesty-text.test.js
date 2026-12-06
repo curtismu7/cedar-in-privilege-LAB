@@ -246,7 +246,7 @@ test("Real mode says plainly which cases stay simulated and that the page never 
 // previous tenant. ONE honest statement now stands on every surface: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the
 // previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25
 // to 27, approve-and-retry seen once); everything else simulated or console text. No "only act.sub" wording may come back anywhere.
-const SHORT_HONEST = "Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.";
+const SHORT_HONEST = "Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once); act.sub again and a blocked tool in this lab's Real mode (2026-12-05, one agent). Everything else is simulated or console text.";
 const ONLY_ACTSUB = /only (?:the )?act\.sub|only case 3|only act\.sub|act\.sub only case|only one case has a (?:measured )?result|only the act\.sub case/i;
 
 test("W1: the one honest statement of what was measured stands on every surface", () => {
@@ -255,7 +255,7 @@ test("W1: the one honest statement of what was measured stands on every surface"
   }
   assert.ok(shown("web/src/App.jsx").replace(/\s+/g, " ").split(SHORT_HONEST).length - 1 >= 2, "the Agent run intro and the Tour intro both say it");
   assert.match(read("README.md"), /\*\*act\.sub\*\*, on a real tenant on 2026-11-16, one real agent, two Active policies, one refusal, one run\. \*\*Scope\*\*, once on the previous tenant on 2026-10-27 .*not re-run on the current tenant.*\*\*Hold\*\*: a real hold answered HTTP 403 `pending_approval` on another door of our tenant on 2026-11-25 to 27, and approve-and-retry worked once/);
-  assert.match(read("video/captions.md"), /Measured on a real tenant: act\.sub \(2026-11-16, one agent, one run\)\. Scope was seen once on the previous tenant \(2026-10-27, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27\)\. Everything else is simulated or console text\./);
+  assert.match(read("video/captions.md"), /Measured on a real tenant: act\.sub \(2026-11-16, one agent, one run\)\. Scope was seen once on the previous tenant \(2026-10-27, not re-run on the current tenant\) and a real hold answered HTTP 403 pending_approval on another door \(2026-11-25 to 27\)\. On 2026-12-05 this lab's Real mode saw act\.sub again and a blocked tool\. Everything else is simulated or console text\./);
   assert.match(shown("web/src/App.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
   assert.match(shown("web/src/LabTrace.jsx"), /the scope \(previous tenant, 2026-10-27\) and hold \(another door, 2026-11-25 to 27\) observations are noted on their cases/);
   assert.match(read("docs/shelf-entry.json"), /act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27\); a real hold's 403 on another door \(2026-11-25 to 27\)/);

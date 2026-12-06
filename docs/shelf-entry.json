@@ -3,7 +3,7 @@
   "name": "Cedar in Privilege",
   "kind": "Demo",
   "catalogId": "D135",
-  "description": "How Cedar AI policies work in PingOne Privilege: nine cases. Simulated here. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27); a real hold's 403 on another door (2026-11-25 to 27).",
+  "description": "How Cedar AI policies work in PingOne Privilege: nine cases. Simulated here. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27); a real hold's 403 on another door (2026-11-25 to 27); act.sub and a block, 2026-12-05.",
   "port": 7820,
   "healthPath": "/api/health",
   "composeFile": "docker-compose.yml",

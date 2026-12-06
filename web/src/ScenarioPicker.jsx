@@ -67,7 +67,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
           <h3>
             {c.n}. {c.title}{" "}
             <span className={`chip ${c.basis === "simulated" ? "basis-unmeasured" : c.basis === "measured once" ? "basis-measured" : "basis-partial"}`} data-testid={`case-basis-${c.id}`}>
-              {c.basis === "simulated" ? (hasRealCounterpart(c.id) ? "mock run: simulated" : "simulated here") : c.basis === "measured once" ? "measured once, 2026-11-16" : "mock run: simulated; a real PingID enrolment and sign-in chain was recorded once on 2026-11-18 outside this lab and not re-run here; its composition with a real hold is not tested"}
+              {c.basis === "simulated" ? (hasRealCounterpart(c.id) ? "mock run: simulated" : "simulated here") : c.basis === "measured once" ? "measured, 2026-11-16" : "mock run: simulated; a real PingID enrolment and sign-in chain was recorded once on 2026-11-18 outside this lab and not re-run here; its composition with a real hold is not tested"}
             </span>{" "}
             {kindOf(c.id) && <span className={`chip real-kind kind-${kindOf(c.id).real}`} data-testid={`case-kind-${c.id}`}>{kindTitle(kindOf(c.id))}</span>}
           </h3>
@@ -111,7 +111,7 @@ export default function ScenarioPicker({ cases, scenarios, active, onSelect, sto
   return (
     <section className="card" data-testid="scenario-picker">
       <h2>The tour: the cases</h2>
-      <p className="hint">Pick a case from the list, then a scenario in it, then press Simulate. Every case runs on a mock door; each is labelled Real, Real (owner completes) or Simulated for what its real counterpart is. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text.</p>
+      <p className="hint">Pick a case from the list, then a scenario in it, then press Simulate. Every case runs on a mock door; each is labelled Real, Real (owner completes) or Simulated for what its real counterpart is. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once); act.sub again and a blocked tool in this lab's Real mode (2026-12-05, one agent). Everything else is simulated or console text.</p>
       {body}
     </section>
   );

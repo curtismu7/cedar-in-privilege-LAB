@@ -97,7 +97,7 @@ describe("W1: the vendored diagram's lede is wrapped, never edited", () => {
     const text = screen.getByTestId("flow-sim").querySelector("p.hint").textContent;
     expect(text).not.toMatch(/only the act\.sub/i);
     expect(text).toMatch(/^Simulated: a mock agent calls a tool on a mock Privilege door\./);
-    expect(text).toMatch(/Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\); a real hold's HTTP 403 pending_approval reply on another door \(2026-11-25 to 27, approve-and-retry seen once\)\. Everything else is simulated or console text\./);
+    expect(text).toMatch(/Measured: act\.sub on a real tenant \(2026-11-16, one agent, one run\); scope once on the previous tenant \(2026-10-27, one run, not re-run on the current tenant\); a real hold's HTTP 403 pending_approval reply on another door \(2026-11-25 to 27, approve-and-retry seen once\); act\.sub again and a blocked tool in this lab's Real mode \(2026-12-05, one agent\)\. Everything else is simulated or console text\./);
   });
 });
 

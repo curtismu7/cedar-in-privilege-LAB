@@ -84,8 +84,8 @@ export const CASES = [
   {
     id: "block", n: 8, title: "Block a tool outright", action: ACTION_INVOKE, basis: "simulated",
     summary: "A forbid with no unless clause: the tool is refused for every token, whatever it carries, while other tools on the same door are served. The kill switch for one tool.",
-    source: "UNVERIFIED: the forbid line is the same as the other shapes; a policy with no unless clause was not run here or on a real door.",
-    real: "Real mode (owner-gated: an Active block policy on ClusterHealthTool, or on the tool BLOCK_TOOL names in .env, which must not be another real case's tool) runs the blocked tool and a control tool (CountTool) on a live door. Whether the door's grant permits ClusterHealthTool is UNVERIFIED: a refusal at the grant is reported as such. The reply wording of a block was not captured before. Mock runs stay simulated."
+    source: "The Mock run is simulated here. A forbid with no unless clause was run on a real door once, 2026-12-05 (Real mode, ClusterHealthTool).",
+    real: "Real mode (owner-gated: an Active block policy on ClusterHealthTool, or on the tool BLOCK_TOOL names in .env, which must not be another real case's tool) runs the blocked tool and a control tool (CountTool) on a live door. Measured once, 2026-12-05: with an Active policy the blocked tool was refused by policy (HTTP 400) and CountTool was served; before the policy the same call was allowed. The door's grant must also permit the tool: on that door only a token with an admin scope could reach it, and a token without one was refused at the grant (HTTP 403), which the case reports as such. The reply wording of a block was not recorded. Mock runs stay simulated."
   },
   {
     id: "layered", n: 9, title: "Layered policies", action: ACTION_INVOKE, basis: "simulated",
@@ -297,7 +297,7 @@ export const SCENARIOS = scenariosForPack(DEFAULT_PACK);
 export const CASE_IDS = CASES.map((c) => c.id);
 
 export const MOCK_NOTE =
-  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once). Everything else is simulated or console text. Every mock run is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step and is simulated here: a real PingID enrolment and sign-in chain was recorded once on 2026-11-18, outside this lab and not re-run here, and its composition with a real Privilege hold is not tested.";
+  "The mock door is an in-process evaluator of five rule shapes (hold for a human, token scope, agent act.sub, a claim in the token, a blocked tool), each compared exactly. It is not a Cedar engine and it decides nothing real. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once); act.sub again and a blocked tool in this lab's Real mode (2026-12-05, one agent). Everything else is simulated or console text. Every mock run is simulated. The approver's PingID step-up (case 4) is a mock gate on the approval step and is simulated here: a real PingID enrolment and sign-in chain was recorded once on 2026-11-18, outside this lab and not re-run here, and its composition with a real Privilege hold is not tested.";
 
 // Static evidence for the act.sub case. It is NOT produced by a mock run and is shown apart from them, labelled with its date.
 export const EVIDENCE = {

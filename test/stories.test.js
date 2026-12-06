@@ -45,7 +45,7 @@ test("the stories frame the cases and never claim a measurement for the simulate
     assert.match(STORIES[id], /simulated/, id);
     assert.doesNotMatch(STORIES[id], /measured/i, id);
   }
-  assert.match(STORIES.actsub, /one measured run on a real tenant/);
+  assert.match(STORIES.actsub, /measured runs on a real tenant/);
   for (const text of Object.values(STORIES)) assert.match(text, /In this lab/);
 });
 
