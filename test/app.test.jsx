@@ -218,7 +218,7 @@ describe("the page", () => {
     // /api/info names hold and scope as having a real counterpart, so their basis chip says the MOCK run is the simulated part (W2)
     expect(screen.getByTestId("case-basis-hold").textContent).toBe("mock run: simulated");
     expect(screen.getByTestId("case-basis-scope").textContent).toBe("mock run: simulated");
-    expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured once, 2026-11-16");
+    expect(screen.getByTestId("case-basis-actsub").textContent).toBe("measured, 2026-11-16");
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/console text/);
     expect(screen.getByTestId("case-source-hold").textContent).toMatch(/SIMULATED/);
     expect(screen.getByTestId("case-source-scope").textContent).toMatch(/2026-10-27/);
@@ -240,7 +240,7 @@ describe("the page", () => {
     await waitFor(() => expect(screen.getByTestId("story-hold").textContent).toMatch(/^Example Health runs a scheduling assistant\./));
     expect(calls.some((c) => c.path === "/api/catalog?pack=healthcare")).toBe(true);
     expect(screen.getByTestId("pack-select").value).toBe("healthcare");
-    expect(screen.getByTestId("story-actsub").textContent).toMatch(/one measured run on a real tenant/);
+    expect(screen.getByTestId("story-actsub").textContent).toMatch(/measured runs on a real tenant/);
     expect(screen.queryByText(/\{\{cast/)).toBeNull();
   });
 
