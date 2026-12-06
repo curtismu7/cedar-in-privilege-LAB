@@ -67,8 +67,10 @@ describe("the Mock / Real toggle", () => {
     expect(screen.getByTestId("real-reason").textContent).toMatch(/Real needs the owner's local \.env/);
     await waitFor(() => expect(screen.getByTestId("mode-mock").getAttribute("aria-describedby")).toBe("real-reason"));
     expect(screen.getByTestId("mode-mock").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("mock");
-    expect(screen.getByTestId("mode-modal").textContent).toMatch(/Nothing leaves this machine/);
+    // App sets the mode in an effect one render after /api/info lands, and the toggle is already disabled by then: wait for the modal, do not read it at once.
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal.getAttribute("data-mode")).toBe("mock");
+    expect(modal.textContent).toMatch(/Nothing leaves this machine/);
     expect(screen.queryByTestId("sim-banner")).toBeNull();
     expect(screen.queryByTestId("real-run")).toBeNull();
   });
