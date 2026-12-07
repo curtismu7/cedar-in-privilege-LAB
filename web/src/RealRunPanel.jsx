@@ -106,9 +106,9 @@ export function RealResult({ result, onRetry, busy }) {
   const [selected, setSelected] = useState(null);
   const hops = Array.isArray(result.hops) ? result.hops : [];
   const reveal = useRevealedHops({ hops, runKey: result.runId, holds: "terminal" });
-  const decision = result.verdict === "held" ? { outcome: "HOLD", text: result.summary }
-    : result.steps?.some((s) => s.observed === "refused-by-policy") ? { outcome: "DENY", text: result.summary }
-      : result.verdict === "matches" ? { outcome: "PERMIT", text: result.summary } : null;
+  // The comparison verdict above is not a single authorization decision: a case can contain both allowed and refused calls.
+  // Keep its MATCHES/DOES NOT MATCH summary visible without collapsing it into a PERMIT, DENY or HOLD evidence banner.
+  const decision = null;
   const retry = result.phase === "retry";
   const exchanges = (result.steps || []).filter((s) => s.trace).map((s, i) => ({
     step: i + 1,

@@ -5,7 +5,7 @@ import catalog from "./vendor/hop-catalog.json" with { type: "json" };
 
 const JSON_HEADERS = { "content-type": "application/json" };
 const NO_RESPONSE = { status: null, headers: {}, body: null };
-const TOOL_KIND = { allowed: "tool-dispatched", held: "tool-held", refused: "tool-refused" };
+const TOOL_KIND = { allowed: "tool-dispatched", held: "tool-held", refused: "tool-refused", "retry-refused": "tool-refused" };
 const CREDENTIAL = "Agent key or bearer: kept on the server";
 
 function tokenHop(token) {
@@ -91,9 +91,12 @@ function stepHops(step) {
 export function hopsOfReal(result) {
   if (!result || result.source !== "real") return [];
   const hops = [];
-  const issued = new Set((result.steps || []).filter((s) => s.trace).map((s) => s.tokenId).filter(Boolean));
-  (result.tokens || []).filter((t) => issued.has(t.id) || !t.ok).forEach((t) => hops.push(tokenHop(t)));
+  const tokens = result.tokens || [];
+  const shown = new Set();
   for (const step of result.steps || []) {
+    // A token belongs immediately before its first dependent step, not before an earlier call's evidence.
+    const token = tokens.find((t) => t.id === step.tokenId && !shown.has(t.id));
+    if (token) { hops.push(tokenHop(token)); shown.add(token.id); }
     if (step.verdict === "not_run") {
       hops.push({ raw: { kind: "policy-check", from: "gateway", to: "authorize", verdict: "skip", mock: false, label: `${step.tool}: ${step.reason}`, request: {}, response: {}, title: `${step.tool}: not run` }, extra: {} });
       continue;
@@ -101,13 +104,16 @@ export function hopsOfReal(result) {
     if (!step.trace) continue;
     hops.push(...stepHops(step));
   }
-  hops.push({
+  // Only a completed final allowed call gains a comparison reply. A terminal refusal, hold or incomplete run
+  // stops with what the door (or, before a call, the issuer) answered, just as mock hopsOf omits an empty reply.
+  const finalStep = (result.steps || []).at(-1);
+  if (finalStep?.observed === "allowed" && !result.partial) hops.push({
     raw: {
-      kind: "agent-reply", from: "agent", to: "browser", verdict: "ok", mock: false,
-      label: "The lab reports the verdict its Real replies produced",
+      kind: "agent-reply", from: "agent", to: "browser", verdict: result.verdict === "fail_open" ? "deny" : "ok", mock: false,
+      label: "The lab reports the comparison verdict of the observed Real replies",
       request: { method: "GET", url: `/api/real/last`, headers: {}, body: { case: result.case, runId: result.runId } },
       response: { status: 200, headers: JSON_HEADERS, body: { verdict: result.verdict, summary: result.summary } },
-      title: "Real run result"
+      title: "Real run comparison result"
     }, extra: { kv: [["case", result.case], ["phase", result.phase || "run"]] }
   });
   return hops.map(({ raw, extra }, i) => enrichHop({ ...raw, n: i + 1, title: raw.title, narrative: raw.narrative || raw.label }, catalog, extra, { tokens: "redact", names: NAMES }));

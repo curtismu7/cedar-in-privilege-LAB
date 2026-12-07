@@ -71,7 +71,13 @@ function assertRealHops(result, { allowed, refused, held = false } = {}) {
     assert.equal(hop.mock, false);
     assert.notDeepEqual(hop.from, hop.to);
   }
-  assert.equal(hops.at(-1).kind, "agent-reply");
+  if (held) assert.equal(hops.at(-1).kind, "tool-held", "a terminal hold never invents an agent reply");
+  else if (result.partial) assert.notEqual(hops.at(-1).kind, "agent-reply", "a partial run never invents an agent reply");
+  else if (["retry-refused"].includes(result.steps.at(-1)?.observed) || result.steps.at(-1)?.observed?.startsWith("refused")) {
+    assert.equal(hops.at(-1).kind, "tool-refused", "a final refusal never invents an agent reply, even when that refusal matches the case");
+    assert.equal(hops.at(-1).verdict, "deny");
+  } else assert.equal(hops.at(-1).kind, "agent-reply");
+  // Exact mixed, failed-token, hold and retry chronology is asserted on the full-server fixtures below.
   const text = JSON.stringify(hops);
   assert.ok(!text.includes("eyJ") && !text.includes("Basic Y2VkYXIt") && !text.includes(STUB.agentKey));
   if (allowed) {
@@ -225,6 +231,17 @@ test("case 2 scope: refused without the scope, served with it; two token request
   const j = (await l.api.run("scope")).json;
   assert.equal(j.verdict, "matches");
   assert.deepEqual(j.steps.map((s) => [s.tool, s.observed, s.verdict, s.tokenId]), [["SearchIndexTool", "refused-by-policy", "matches", "t1"], ["SearchIndexTool", "allowed", "matches", "t2"]]);
+  assert.deepEqual(j.hops.map((h) => [h.kind, h.title]), [
+    ["actor-token", "Agent token"],
+    ["gateway-check", "Gateway"],
+    ["policy-check", "Policy decision"],
+    ["tool-refused", "Refused"],
+    ["actor-token", "Agent token"],
+    ["gateway-check", "Gateway"],
+    ["policy-check", "Policy decision"],
+    ["tool-dispatched", "Tool"],
+    ["agent-reply", "Reply"]
+  ], "the second token follows the first call and precedes its own successful call");
   const forms = l.stub.log.filter((e) => e.who === "pf").map((e) => e.form);
   assert.deepEqual(forms.map((f) => f.scope), [STUB.scopeBase, STUB.scopeAlt]);
   for (const f of forms) assert.equal(f.resource, l.stub.doorUrl);
@@ -244,7 +261,16 @@ test("case 2 scope: a client that may not request the second scope shows the tok
   assert.equal(j.steps.length, 2);
   assert.equal(j.steps[0].verdict, "matches", "the step before the failed token stays shown");
   assert.equal(j.steps[1].verdict, "not_run");
+  assert.deepEqual(j.hops.map((h) => h.title), [
+    "Agent token", "Gateway", "Policy decision", "Refused", "Agent token", "Policy decision"
+  ], "the failed second token follows the observed first call and immediately precedes its not-run step");
+  assert.equal(j.hops.some((h) => h.kind === "agent-reply"), false, "a partial run has no invented successful reply");
   assert.equal(l.stub.log.filter((e) => e.who === "pf").length, 2, "no retry loop");
+  assert.deepEqual(j.hops.map((h) => [h.kind, h.verdict]), [
+    ["actor-token", "ok"], ["gateway-check", "ok"], ["policy-check", "deny"], ["tool-refused", "deny"],
+    ["actor-token", "error"], ["policy-check", "skip"]
+  ], "the failed token and skipped call stay after the earlier call and there is no invented reply");
+  assertTraces(j);
 }));
 
 test("case 8 block: the blocked tool refused, a control tool served", withLab({ config: { policies: [{ tool: "ClusterHealthTool", kind: "block", state: "Active" }, { tool: "CountTool", kind: "actsub", value: STUB.agent, state: "Active" }] } }, async (l) => {
@@ -326,6 +352,8 @@ test("hold retry: pending is held again, the owner approves, the retry is served
   await l.api.real();
   const id = (await l.api.run("hold")).json.hold.instructionId;
   const pending = (await l.api.retry(id)).json;
+  assert.equal(pending.hops.at(-1).kind, "tool-held");
+  assert.equal(pending.hops.at(-1).verdict, "held", "a pending retry is terminal: no later reply to play through");
   assert.equal(pending.verdict, "held");
   assert.equal(pending.matches, false, "held again is not the expected outcome of a retry");
   assert.equal(pending.phase, "retry");
@@ -334,6 +362,7 @@ test("hold retry: pending is held again, the owner approves, the retry is served
   l.stub.approve(id); // the owner, on their phone
   const ok = (await l.api.retry(id)).json;
   assert.equal(ok.verdict, "matches");
+  assert.equal(ok.hops.at(-1).kind, "agent-reply", "only the served retry gains the comparison reply");
   assert.equal(ok.steps[0].observed, "allowed");
   assert.equal(ok.steps[0].trace.request.headers[STUB.retryHeader], id);
   const used = (await l.api.retry(id)).json;
@@ -372,6 +401,10 @@ test("hold retry: a rejected hold is never re-held: the message is shown, there 
   const j = (await l.api.retry(id)).json;
   assert.equal(j.verdict, "does_not_match");
   assert.equal(j.rejected, true);
+  assert.equal(j.steps[0].observed, "retry-refused");
+  assert.equal(j.hops.at(-1).verdict, "deny");
+  assert.equal(j.hops.at(-1).label, j.steps[0].reason, "a rejected retry ends with its observed refusal, not an invented reply");
+  assertRealHops(j);
   assert.match(j.steps[0].message, /will not be held again/);
   assert.match(j.steps[0].note, /never re-held/);
   assert.equal(l.stub.log.filter((e) => e.who === "hold" && e.method === "tools/call").length, before + 1, "exactly one more call");
