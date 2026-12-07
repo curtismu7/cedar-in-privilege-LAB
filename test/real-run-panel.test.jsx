@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-li
 import React from "react";
 import RealRunPanel, { RealResult } from "../web/src/RealRunPanel.jsx";
 import { VERDICT_LABEL } from "../web/src/realKinds.js";
+import realEvidence from "./fixtures/real-evidence.json";
 
 // The Real run panel against a stubbed fetch: every verdict is drawn in plain words (never a pass banner), the redacted bearer label is the only
 // token shown, the real trace is titled "What the real door answered", and the hold box offers a retry with the approval id (the page never approves).
@@ -23,6 +24,7 @@ const trace = (status, body) => ({
 });
 const step = (o = {}) => ({ index: 0, tool: "CountTool", method: "tools/call", tokenId: "t1", expected: "allowed", expectedText: "served", observed: "allowed", basis: "observed", http: 200, reason: "served", verdict: "matches", matches: true, note: null, trace: trace(200, { result: {} }), ...o });
 const token = (o = {}) => ({ id: "t1", scope: "openid index:list-example", request: { method: "POST", url: "https://pf.example/as/token.oauth2", authorization: "Basic <client credentials, kept on the server>", form: {} }, status: 200, ok: true, bearer: "[bearer redacted, 375 chars]", scopes: ["openid", "index:list-example"], actType: "object", actSub: "agent-client-example", mock: false, ...o });
+// Small hand-built hops remain only for the mixed-summary layout checks; the mutation-sensitive checks below use server-generated Real evidence.
 const evidenceHops = [
   { n: 1, kind: "actor-token", from: "bff", to: "idp", verdict: "ok", mock: false, title: "Token request", narrative: "Token request", label: "Token request", request: {}, response: {}, spec: { none: true, why: "Observed request.", failure: "No token." } },
   { n: 2, kind: "tool-refused", from: "gateway", to: "mcp", verdict: "deny", mock: false, title: "Refusal", narrative: "Refusal", label: "Refusal", request: {}, response: {}, spec: { none: true, why: "Observed refusal.", failure: "No reply." } },
@@ -193,17 +195,25 @@ describe("RealResult: every verdict in plain words", () => {
   });
 
   it("a single refused call retains DOES NOT MATCH and no overall banner overrides it", () => {
-    render(<RealResult result={result({ verdict: "does_not_match", summary: "Does NOT match what this case expects.", hops: evidenceHops, steps: [step({ expected: "allowed", observed: "refused-by-policy", http: 400, verdict: "does_not_match" })] })} />);
+    const run = realEvidence.actsub;
+    const steps = [run.steps[2]];
+    const hops = run.hops.slice(-3).map((hop, n) => ({ ...hop, n: n + 1 }));
+    render(<RealResult result={{ ...run, verdict: "does_not_match", matches: false, summary: "Does NOT match what this case expects.", steps, hops }} />);
     expect(screen.getByTestId("real-verdict-chip").textContent).toBe("DOES NOT MATCH");
+    expect(screen.getByTestId("real-evidence").textContent).toMatch(/Refused/);
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
   });
 
   it("holds, rejected retries and non-matching outcomes retain their observed comparison words", () => {
-    const { rerender } = render(<RealResult result={holdResult()} />);
+    const { rerender } = render(<RealResult result={realEvidence.held} />);
+    expect(screen.getByTestId("real-evidence").textContent).toMatch(/Held/);
     expect(screen.getByTestId("real-verdict-chip").textContent).toBe("HELD");
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
-    for (const verdict of ["does_not_match", "fail_open", "token_error", "unreadable"]) {
-      rerender(<RealResult result={result({ verdict })} />);
+    for (const [key, verdict] of [["actsub", "does_not_match"], ["scope", "fail_open"], ["block", "token_error"], ["held", "unreadable"]]) {
+      const observed = realEvidence[key];
+      const run = { ...observed, verdict, matches: false, summary: "Observed outcome does not match this comparison.", ...(key === "held" ? { phase: "retry", rejected: true, hold: undefined } : {}) };
+      rerender(<RealResult result={run} />);
+      expect(screen.getByTestId("real-evidence")).toBeTruthy();
       expect(screen.getByTestId("real-verdict-chip").textContent).toBe(VERDICT_LABEL[verdict]);
       expect(screen.queryByTestId("verdict-banner")).toBeNull();
     }
