@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import React from "react";
 import RealRunPanel, { RealResult } from "../web/src/RealRunPanel.jsx";
+import { VERDICT_LABEL } from "../web/src/realKinds.js";
 
 // The Real run panel against a stubbed fetch: every verdict is drawn in plain words (never a pass banner), the redacted bearer label is the only
 // token shown, the real trace is titled "What the real door answered", and the hold box offers a retry with the approval id (the page never approves).
@@ -22,6 +23,10 @@ const trace = (status, body) => ({
 });
 const step = (o = {}) => ({ index: 0, tool: "CountTool", method: "tools/call", tokenId: "t1", expected: "allowed", expectedText: "served", observed: "allowed", basis: "observed", http: 200, reason: "served", verdict: "matches", matches: true, note: null, trace: trace(200, { result: {} }), ...o });
 const token = (o = {}) => ({ id: "t1", scope: "openid index:list-example", request: { method: "POST", url: "https://pf.example/as/token.oauth2", authorization: "Basic <client credentials, kept on the server>", form: {} }, status: 200, ok: true, bearer: "[bearer redacted, 375 chars]", scopes: ["openid", "index:list-example"], actType: "object", actSub: "agent-client-example", mock: false, ...o });
+const evidenceHops = [
+  { n: 1, kind: "actor-token", from: "bff", to: "idp", verdict: "ok", mock: false, title: "Token request", narrative: "Token request", label: "Token request", request: {}, response: {}, spec: { none: true, why: "Observed request.", failure: "No token." } },
+  { n: 2, kind: "tool-refused", from: "gateway", to: "mcp", verdict: "deny", mock: false, title: "Refusal", narrative: "Refusal", label: "Refusal", request: {}, response: {}, spec: { none: true, why: "Observed refusal.", failure: "No reply." } },
+];
 const result = (o = {}) => ({
   runId: "real-1", at: "2026-11-29T12:00:00.000Z", label: "real", source: "real", case: "actsub", phase: "run",
   verdict: "matches", matches: true, summary: "Matches what this case expects (read from the live door in this run: one observation).",
@@ -176,6 +181,33 @@ describe("RealResult: every verdict in plain words", () => {
       expect(screen.getByTestId("real-verdict").textContent).not.toMatch(/\bpass(ed)?\b/i);
     });
   }
+
+  it.each(["actsub", "scope"])("a mixed %s run keeps MATCHES without an overall PERMIT or DENY banner", (id) => {
+    const steps = id === "actsub"
+      ? [step({ tool: "CountTool" }), step({ index: 1, tool: "ListIndexTool", expected: "refused", observed: "refused-by-policy", http: 400 })]
+      : [step({ tool: "SearchIndexTool", expected: "refused", observed: "refused-by-policy", http: 400 }), step({ index: 1, tool: "SearchIndexTool", tokenId: "t2" })];
+    render(<RealResult result={result({ case: id, hops: evidenceHops, steps })} />);
+    expect(screen.getByTestId("real-verdict-chip").textContent).toBe("MATCHES");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    expect(screen.getByTestId("real-evidence").textContent).not.toMatch(/\bALLOWED\b|\bREFUSED\b/);
+  });
+
+  it("a single refused call retains DOES NOT MATCH and no overall banner overrides it", () => {
+    render(<RealResult result={result({ verdict: "does_not_match", summary: "Does NOT match what this case expects.", hops: evidenceHops, steps: [step({ expected: "allowed", observed: "refused-by-policy", http: 400, verdict: "does_not_match" })] })} />);
+    expect(screen.getByTestId("real-verdict-chip").textContent).toBe("DOES NOT MATCH");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+  });
+
+  it("holds, rejected retries and non-matching outcomes retain their observed comparison words", () => {
+    const { rerender } = render(<RealResult result={holdResult()} />);
+    expect(screen.getByTestId("real-verdict-chip").textContent).toBe("HELD");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    for (const verdict of ["does_not_match", "fail_open", "token_error", "unreadable"]) {
+      rerender(<RealResult result={result({ verdict })} />);
+      expect(screen.getByTestId("real-verdict-chip").textContent).toBe(VERDICT_LABEL[verdict]);
+      expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    }
+  });
 
   it("flags a partial run and a token error's request without a bearer", () => {
     render(<RealResult result={result({ verdict: "token_error", partial: true, tokens: [token({ ok: false, status: 400, bearer: undefined, scopes: [], actSub: null, actType: null, error: "the client may not request the scope" })] })} />);
