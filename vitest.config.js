@@ -16,7 +16,8 @@ export default defineConfig({
         test: {
           name: "lab",
           include: ["test/*.test.jsx", "web/src/gateway-trace/*.test.jsx", "web/src/floating-dialog/*.test.jsx",
-            "web/src/evidence/*.test.jsx", "web/src/diagram-kit/*.test.jsx", "web/src/diagram-kit/*.test.js"]
+            "web/src/evidence/*.test.jsx", "web/src/diagram-kit/*.test.jsx", "web/src/diagram-kit/*.test.js",
+            "server/src/brand/*.test.mjs"]
         }
       },
       // the vendored Agent run standard's own test, from the web folder (see test/setup-cwd-web.js)
