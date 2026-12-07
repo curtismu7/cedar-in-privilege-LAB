@@ -18,6 +18,7 @@
 // from the reply) or `inferred` (read from its outcome), never `checked`: the real gateway reports no per-check detail.
 import { parseMcpBody, classifyVerdict, redact, basicAuthValue, describeAct, DEFAULT_INDEX, validateEnv } from "../../scripts/real-probe-lib.mjs";
 import { sentHeaders, bearerForDisplay } from "./gatewayTrace.js";
+import { hopsOfReal } from "./realHops.js";
 
 // Read-only tools only. Each real policy kind owns a DISTINCT one on the door, so a refusal is never ambiguous: the act.sub gate is on ListIndexTool
 // (CountTool is its served control), the scope gate on SearchIndexTool, the block on ClusterHealthTool (CountTool is its served control).
@@ -474,5 +475,6 @@ export async function runRealCase({ caseId, env, approvalId = null, retryHeader 
     // The first token's act, as the old probe reported it: the claim's shape and act.sub, never a token.
     act: tokens[0] ? tokens[0].actType : null, actSub: tokens[0] ? tokens[0].actSub : null
   };
+  result.hops = hopsOfReal(result);
   return result;
 }

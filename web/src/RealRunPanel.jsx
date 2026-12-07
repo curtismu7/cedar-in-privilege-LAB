@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { postJson, failureText, workspaceHeaders } from "./api.js";
 import LabTrace from "./LabTrace.jsx";
+import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
+import useRevealedHops from "./agent-run/useRevealedHops.js";
+import Json from "./components/JsonPane.jsx";
 import { VERDICT_LABEL, kindTitle } from "./realKinds.js";
 
 // The Real run panel: the evidence column while Mode is Real, for the case the Case list shows (a use case or a chat message runs it too). Four cases have a real counterpart (act.sub, scope, block, and the
@@ -100,6 +103,12 @@ function HoldBox({ result, onRetry, busy }) {
 }
 
 export function RealResult({ result, onRetry, busy }) {
+  const [selected, setSelected] = useState(null);
+  const hops = Array.isArray(result.hops) ? result.hops : [];
+  const reveal = useRevealedHops({ hops, runKey: result.runId, holds: "terminal" });
+  const decision = result.verdict === "held" ? { outcome: "HOLD", text: result.summary }
+    : result.steps?.some((s) => s.observed === "refused-by-policy") ? { outcome: "DENY", text: result.summary }
+      : result.verdict === "matches" ? { outcome: "PERMIT", text: result.summary } : null;
   const retry = result.phase === "retry";
   const exchanges = (result.steps || []).filter((s) => s.trace).map((s, i) => ({
     step: i + 1,
@@ -124,6 +133,18 @@ export function RealResult({ result, onRetry, busy }) {
         {result.issuerOrigin ? `Token from ${result.issuerOrigin}` : "No PingFederate token"}, door {result.doorOrigin} · {when(result.at)} · one observation from this run
         {result.actSub ? ` · act.sub = ${result.actSub}` : ""}
       </p>
+      {hops.length > 0 && (
+        <div className="real-evidence" data-testid="real-evidence">
+          <p className="hint"><span className="chip real-kind kind-real">REAL</span> Observed replies and redacted records from this one run; the policy depiction is not a separate gateway report.</p>
+          <EvidenceColumn
+            hops={hops} shown={reveal.shown} selected={selected} onSelect={setSelected}
+            onCloseDetail={() => setSelected(null)} decision={decision} started={true}
+            JsonView={Json} runKey={result.runId} holds="terminal" onReplay={reveal.replay}
+            views={["sequence", "reel", "topology", "tokens", "flow"]}
+            onSkip={reveal.skip} working={reveal.playing} flowControls={false}
+          />
+        </div>
+      )}
       <Tokens tokens={result.tokens} />
       <h3>The frames, in order</h3>
       <Frames steps={result.steps} />

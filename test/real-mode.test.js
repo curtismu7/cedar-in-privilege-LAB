@@ -10,6 +10,9 @@ import { buildServer, resetHoldCooldown } from "../server/src/index.js";
 import { installNetguard } from "../server/src/netguard.js";
 import { assertTrace } from "../server/src/gatewayTrace.js";
 import { readFileSync } from "node:fs";
+import { validateHop } from "../server/src/vendor/hopDetail.mjs";
+import { catalog } from "../server/src/hopsOf.js";
+import { hopsOfReal } from "../server/src/realHops.js";
 import { REAL_ENV_KEYS, hostsFor, runVerdict, stepVerdict, classifyReply, tryAcquireRealLock, realBusy } from "../server/src/realCases.js";
 import { realModeState } from "../server/src/realMode.js";
 import { startRealStub, STUB, STUB_BASIC } from "./helpers/real-stub.js";
@@ -58,6 +61,46 @@ function assertTraces(result) {
   }
 }
 const verdicts = (r) => r.steps.map((s) => s.verdict);
+
+function assertRealHops(result, { allowed, refused, held = false } = {}) {
+  assert.ok(Array.isArray(result.hops) === true || result.hops === undefined, "the new contract is explicit");
+  const hops = hopsOfReal(result);
+  assert.ok(hops.length >= 2, "a Real run has observed evidence");
+  for (const hop of hops) {
+    assert.deepEqual(validateHop(hop, catalog), [], `hop ${hop.n}`);
+    assert.equal(hop.mock, false);
+    assert.notDeepEqual(hop.from, hop.to);
+  }
+  assert.equal(hops.at(-1).kind, "agent-reply");
+  const text = JSON.stringify(hops);
+  assert.ok(!text.includes("eyJ") && !text.includes("Basic Y2VkYXIt") && !text.includes(STUB.agentKey));
+  if (allowed) {
+    const tool = hops.find((h) => h.kind === "tool-dispatched" && h.request?.body?.params?.name === allowed);
+    assert.ok(tool, `${allowed} was really dispatched`);
+    assert.equal(tool.verdict, "ok");
+    assert.equal(tool.response.status, 200);
+  }
+  if (refused) {
+    const tool = hops.find((h) => h.kind === "tool-refused" && h.request?.body?.params?.name === refused);
+    assert.ok(tool, `${refused} was really refused`);
+    assert.equal(tool.verdict, "deny");
+    const policy = hops.find((h) => h.kind === "policy-check" && h.verdict === "deny");
+    assert.ok(policy, "the redacted trace records the observed policy refusal");
+    assert.equal(policy.response.body.outcome, "refused-by-policy");
+  }
+  if (held) {
+    assert.equal(hops.some((h) => h.kind === "actor-token"), false, "an agent-key hold invents no token");
+    const policy = hops.find((h) => h.kind === "policy-check");
+    assert.ok(policy);
+    assert.equal(policy.verdict, "held");
+    assert.equal(policy.response.body.outcome, "held");
+    assert.equal(hops.filter((h) => h.kind === "tool-held").at(-1).verdict, "held");
+  } else {
+    assert.equal(hops.some((h) => h.verdict === "held"), false);
+  }
+  if (result.source === "real") assert.deepEqual(result.hops, hops, "the server persists exactly the hops it returned");
+  return hops;
+}
 
 // ---- Acceptance 1: no .env ------------------------------------------------------------------------------------------------------------------
 test("no .env: mode real answers 409 with a reason, /api/info lists the nine cases as real, owner-completes or simulated, and a run answers 409", withLab({ noEnv: true }, async (l) => {
@@ -173,6 +216,7 @@ test("case 3 act.sub: CountTool served, ListIndexTool refused, matches; the toke
   assert.deepEqual(j.steps[0].tools, ["CountTool", "ListIndexTool", "SearchIndexTool", "ClusterHealthTool"]);
   assertTraces(j);
   assert.match(j.steps[1].trace.request.headers.authorization, /^Bearer <token, \d+ characters, kept on the server>$/);
+  assertRealHops(j, { allowed: "CountTool", refused: "ListIndexTool" });
   assertNoSecrets(l);
 }));
 
@@ -208,6 +252,7 @@ test("case 8 block: the blocked tool refused, a control tool served", withLab({ 
   const j = (await l.api.run("block")).json;
   assert.equal(j.verdict, "matches");
   assert.deepEqual(j.steps.map((s) => [s.tool, s.observed]), [["ClusterHealthTool", "refused-by-policy"], ["CountTool", "allowed"]]);
+  assertRealHops(j, { allowed: "CountTool" });
   assertTraces(j);
 }));
 
@@ -245,6 +290,7 @@ test("case 1 hold: ONE call mints the hold: 403 pending_approval, the instructio
   assert.equal(j.steps[0].observed, "held");
   assert.equal(j.steps[0].basis, "observed");
   assert.equal(j.hold.instructionId, "ins_000001");
+  assertRealHops(j, { held: true });
   assert.equal(j.hold.retryHeader, STUB.retryHeader, "the header name is the one the door's reply named");
   assert.match(j.hold.expiresAt, /^\d{4}-\d\d-\d\dT/);
   assert.deepEqual(j.hold.policyIds, ["stub-hold-policy:1"]);
@@ -306,7 +352,9 @@ test("L2: switching Mode to Mock and back keeps a pending hold: the last real ru
   await l.api.real();
   const last = (await l.api.get("/api/real/last")).json;
   assert.equal(last.byCase.hold && last.byCase.hold.hold.instructionId, id, "the hold survives a mode round trip");
+  assert.deepEqual(last.byCase.hold.hops, hopsOfReal(last.byCase.hold), "reload restores evidence without another request");
   assert.equal(last.result.hold.instructionId, id);
+  assert.equal(l.stub.log.filter((e) => e.who === "hold" && e.method === "tools/call").length, 1, "reload never re-mints the hold");
   l.stub.approve(id);
   const retry = await l.api.retry(id);
   assert.equal(retry.status, 200, retry.text);

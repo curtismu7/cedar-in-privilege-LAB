@@ -27,6 +27,11 @@ const catalog = () => ({ pack: "airlines", packs: packList(), org: null, stories
 const KINDS = { hold: "owner-completes", scope: "real", actsub: "real", block: "real" };
 const j = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
+const realHops = [
+  { n: 1, kind: "actor-token", from: "bff", to: "idp", verdict: "ok", mock: false, title: "Real token request", narrative: "The server asked the configured issuer for a token", fact: "bearer redacted", label: "Real token request", request: { url: "https://pf.example/as/token.oauth2", authorization: "Basic <client credentials, kept on the server>" }, response: { status: 200, headers: {}, body: { bearer: "[bearer redacted, 375 chars]" } }, claimDiff: { before: {}, after: { scope: "openid", act: { sub: "agent-client-example" } }, changed: ["scope", "act"] }, spec: { none: true, why: "Observed issuer request.", failure: "No token means no door call." } },
+  { n: 2, kind: "tool-dispatched", from: "gateway", to: "mcp", verdict: "ok", mock: false, title: "CountTool served", narrative: "CountTool served by the Real door", fact: "observed allowed", label: "CountTool served by the Real door", request: { url: "https://door.example/mcp", headers: { authorization: "Bearer <token, kept on the server>" } }, response: { status: 200, headers: {}, body: { result: {} } }, spec: { none: true, why: "Observed Real reply.", failure: "No pass is assumed." } },
+  { n: 3, kind: "tool-refused", from: "gateway", to: "mcp", verdict: "deny", mock: false, title: "ListIndexTool refused", narrative: "ListIndexTool refused by the Real door", fact: "observed refusal", label: "ListIndexTool refused by the Real door", request: { url: "https://door.example/mcp", headers: { authorization: "Bearer <token, kept on the server>" } }, response: { status: 400, headers: {}, body: { error: "refused by policy" } }, spec: { none: true, why: "Observed Real reply.", failure: "A refusal is not a pass banner." } },
+];
 const realResult = (id) => ({
   runId: "real-1", at: "2026-12-05T00:00:00Z", label: "real", source: "real", case: id, phase: "run", verdict: "matches", matches: true,
   summary: "Matches what this case expects (read from the live door in this run: one observation).", expected: "CountTool served and ListIndexTool refused", notes: [],
@@ -36,6 +41,7 @@ const realResult = (id) => ({
     { index: 1, tool: "CountTool", method: "tools/call", expected: "allowed", expectedText: "served", observed: "allowed", verdict: "matches", http: 200 },
     { index: 2, tool: "ListIndexTool", method: "tools/call", expected: "refused", expectedText: "refused by an AI policy", observed: "refused-by-policy", verdict: "matches", http: 400 },
   ],
+  hops: realHops,
 });
 
 // `unavailable`: case ids whose .env keys are missing. `run(body)` answers /api/real/run (a promise).
@@ -58,7 +64,7 @@ function fakeServer({ source = "real", unavailable = [], run = null, modeRefused
       if (modeRefused) return j({ error: "run_in_progress", message: "a real run is in flight" }, 409);
       mode = body.source; return j({ source: mode });
     }
-    if (path === "/api/real/last") return j({ result: null, byCase: { ...byCase } });
+    if (path === "/api/real/last") return j({ result: Object.values(byCase).at(-1) || null, byCase: { ...byCase } });
     if (path === "/api/real/run") return (run ? run(body) : j(realResult(body.case))).then(async (r) => { const d = await r.json(); if (r.status === 200) byCase[d.case] = d; return { ok: r.ok, status: r.status, json: () => Promise.resolve(d) }; });
     if (path === "/api/run") return j(runScenario(SCENARIOS.find((s) => s.id === body.scenario), undefined, body.stepUp));
     if (path === "/api/agent/ask") return j(askAgent({ prompt: body.prompt, scenario: SCENARIOS.find((s) => s.id === body.scenario), approved: false, stepUp: null }));
@@ -86,6 +92,53 @@ const answers = () => screen.queryAllByTestId("turn-answer-text").map((e) => e.t
 const answered = (re, n) => waitFor(() => { const a = answers(); if (n) expect(a.length).toBe(n); expect(a.at(-1)).toMatch(re); });
 
 describe("Real chat: a real case runs on the live door", () => {
+  it("renders the Real result in all five evidence views, and its details never re-run it", async () => {
+    const srv = fakeServer();
+    await open();
+    expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("real");
+    press("actsub-2-gate");
+    await answered(/Matches what this case expects/, 1);
+    const evidence = await screen.findByTestId("real-evidence");
+    for (const [tab, content] of [
+      ["sequence", "sequence-view"],
+      ["reel", "movie-reel"],
+      ["topology", "topology-canvas"],
+      ["tokens", "tokens-view"],
+      ["flow", "flow-view"],
+    ]) {
+      fireEvent.click(within(evidence).getByTestId(`evtab-${tab}`));
+      expect(await within(evidence).findByTestId(content), tab).toBeTruthy();
+    }
+    fireEvent.click(within(evidence).getByTestId("evtab-reel"));
+    fireEvent.click(within(evidence).getByTestId("frame-3"));
+    expect((await within(evidence).findByTestId("step-detail")).textContent).toMatch(/ListIndexTool refused by the Real door/);
+    expect(document.body.textContent).not.toMatch(/eyJ/);
+    const before = srv.runs().length;
+    expect(within(evidence).getByTestId("step-detail").textContent).toMatch(/door\.example\/mcp/);
+    expect(screen.getByTestId("real-result")).toBeTruthy();
+    expect(srv.runs().length).toBe(before);
+  });
+
+  it("reload restores the saved Real evidence with zero additional runs", async () => {
+    const srv = fakeServer();
+    const first = render(<App />);
+    await screen.findByTestId("tour-cases");
+    await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true"));
+    press("actsub-2-gate");
+    await answered(/Matches/, 1);
+    await screen.findByTestId("real-evidence");
+    first.unmount();
+    cleanup();
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("mode-real").getAttribute("aria-pressed")).toBe("true"));
+    await screen.findByTestId("tour-cases");
+    fireEvent.change(screen.getByTestId("case-select"), { target: { value: "actsub" } });
+    const evidence = await screen.findByTestId("real-evidence");
+    expect(screen.getByTestId("real-result")).toBeTruthy();
+    expect(await within(evidence).findByTestId("sequence-view")).toBeTruthy();
+    expect(srv.runs().length).toBe(1);
+  });
+
   it("a scenario button, then typed text, then a picked prompt each post exactly {case} and nothing to the mock", async () => {
     const srv = fakeServer();
     await open();
