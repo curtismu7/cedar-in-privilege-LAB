@@ -4,12 +4,14 @@
 // The stories are framing only: they add no claim about what was measured. Example names only; the tools stay CountTool, ListIndexTool and
 // SearchIndexTool and the ids stay the lab's example ids.
 
+import { AIRLINE } from "./brand/airlineBrand.js";
+
 export const CAST_KEYS = ["org", "agent", "approver", "sensitive", "record", "find"];
 
 export const PACKS = {
   airlines: {
     label: "Airline",
-    cast: { org: "AirGuard Airlines", agent: "rebooking assistant", approver: "duty manager", sensitive: "a full passenger-manifest search", record: "passenger bookings", find: "passengers on cancelled flights" }
+    cast: { org: AIRLINE.name, agent: "rebooking assistant", approver: "duty manager", sensitive: "a full passenger-manifest search", record: "passenger bookings", find: "passengers on cancelled flights" }
   },
   banking: {
     label: "Banking",

@@ -7,13 +7,14 @@ import { stop, startVerified } from "./test-helpers.js";
 import { STORIES, PACKS, CAST_KEYS, DEFAULT_PACK, tokensOf, renderStory, storiesFor, packList, resolvePack } from "../server/src/stories.js";
 import { parseCustomerConfig, loadCustomerConfig } from "../server/src/customer.js";
 import { CASES } from "../server/src/scenarios.js";
+import { AIRLINE, findRetiredNames } from "../server/src/brand/airlineBrand.js";
 
 test("there is one story per case and four vertical packs", () => {
   assert.deepEqual(Object.keys(STORIES), CASES.map((c) => c.id));
   assert.deepEqual(Object.keys(PACKS), ["airlines", "banking", "healthcare", "retail"]);
   assert.deepEqual(packList().map((p) => p.id), ["airlines", "banking", "healthcare", "retail"]);
   assert.equal(DEFAULT_PACK, "airlines");
-  assert.equal(PACKS[DEFAULT_PACK].cast.org, "AirGuard Airlines");
+  assert.equal(PACKS[DEFAULT_PACK].cast.org, AIRLINE.name);
 });
 
 test("every {{cast}} token in every story has a value in every pack, and every pack defines exactly the cast keys", () => {
@@ -61,16 +62,17 @@ test("customer.config: a valid org and pack are used, anything else is ignored",
   assert.equal(storiesFor("retail", "Acme Example").hold.startsWith("Acme Example runs a stock assistant."), true);
 });
 
-test("the default airline run says AirGuard Airlines and carries no retired or other-vertical brand", () => {
+test(`the default airline run says ${AIRLINE.name} and carries no retired or other-vertical brand`, () => {
   const RETIRED = /Meridian Air|Example Air|Skyline Air|Northwind|Contoso|Fabrikam|Harbor|Vellum|Tessera|Example Bank|Example Health|Example Retail/;
   const run = Object.values(storiesFor(DEFAULT_PACK, null)).join("\n") + "\n" + JSON.stringify(PACKS[DEFAULT_PACK]);
-  assert.match(run, /^AirGuard Airlines runs a rebooking assistant\./m);
+  assert.match(run, new RegExp(`^${AIRLINE.name} runs a rebooking assistant\\.`, "m"));
   assert.doesNotMatch(run, RETIRED);
+  assert.deepEqual(findRetiredNames(run), []);
   // the other packs keep their own brand and never tell the airline's
   for (const [id, brand] of [["banking", "Example Bank"], ["healthcare", "Example Health"], ["retail", "Example Retail"]]) {
     const out = Object.values(storiesFor(id, null)).join("\n");
     assert.match(out, new RegExp(`^${brand} runs a`, "m"), id);
-    assert.doesNotMatch(out, /AirGuard/, id);
+    assert.deepEqual(findRetiredNames(out), [], id);
   }
 });
 
@@ -121,7 +123,7 @@ test("GET /api/catalog tells the stories in the customer's default pack, or in ?
   });
   await withApp({ customer: { org: null, pack: "airlines" } }, async (get) => {
     assert.equal((await get("?pack=airline")).body.pack, "airlines", "the old id is accepted and answered under the new one");
-    assert.match((await get("")).body.stories.hold, /^AirGuard Airlines runs a rebooking assistant\./);
+    assert.ok((await get("")).body.stories.hold.startsWith(`${AIRLINE.name} runs a rebooking assistant.`));
   });
   await withApp({}, async (get) => {
     const r = await get("");

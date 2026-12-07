@@ -9,7 +9,7 @@
     "build": "vite build",
     "dev": "vite",
     "test": "npm run test:server && npm run test:web && npm run test:repo",
-    "test:server": "node --test --test-reporter=spec test/*.test.js",
+    "test:server": "node --test --test-reporter=spec test/*.test.js server/src/brand/*.test.mjs",
     "test:web": "vitest run",
     "test:repo": "node scripts/repo-checks.mjs",
     "doctor": "node scripts/doctor.mjs",

@@ -10,6 +10,7 @@ import { SCENARIOS, CASES, EVIDENCE, MOCK_NOTE } from "../server/src/scenarios.j
 import { GUIDE, IS_IS_NOT } from "../server/src/guide.js";
 import { packList, storiesFor } from "../server/src/stories.js";
 import { runScenario, askAgent } from "../server/src/index.js";
+import { AIRLINE } from "../server/src/brand/airlineBrand.js";
 
 beforeAll(() => {
   global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -233,7 +234,7 @@ describe("the page", () => {
     const calls = mockFetch();
     render(<App />);
     await screen.findByRole("button", { name: "Hold: no approval yet" });
-    expect(screen.getByTestId("story-hold").textContent).toMatch(/^AirGuard Airlines runs a rebooking assistant\./);
+    expect(screen.getByTestId("story-hold").textContent.startsWith(`${AIRLINE.name} runs a rebooking assistant.`)).toBe(true);
     expect(screen.getByTestId("pack-select").value).toBe("airlines");
     expect(within(screen.getByTestId("pack-select")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Airline", "Banking", "Healthcare", "Retail"]);
     fireEvent.change(screen.getByTestId("pack-select"), { target: { value: "healthcare" } });
