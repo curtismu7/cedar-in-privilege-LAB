@@ -42,16 +42,16 @@ function stepHops(step) {
   const credential = decisions.find((d) => d.id === "authenticated");
   const auth = {
     raw: {
-      kind: "gateway-check", from: "agent", to: "gateway", verdict: credential?.outcome === "fail" ? "deny" : step.http === null ? "error" : "ok", mock: false,
-      label: credential ? `${credential.label}: ${credential.evidence}` : step.http === null ? `${step.tool}: no door response: ${step.reason}` : `${step.tool}: the Real door answered`,
-      request, response: credential?.outcome === "fail" ? response : NO_RESPONSE
+      kind: "gateway-check", from: "agent", to: "gateway", verdict: credential?.outcome === "fail" ? "deny" : step.http === null || step.observed === "unreadable" ? "error" : "ok", mock: false,
+      label: credential ? `${credential.label}: ${credential.evidence}` : step.http === null ? `${step.tool}: no door response: ${step.reason}` : step.observed === "unreadable" ? `${step.tool}: no authentication or dispatch decision was reported: ${step.reason}` : `${step.tool}: the Real door answered`,
+      request, response: credential?.outcome === "fail" || step.observed === "unreadable" ? response : NO_RESPONSE
     },
     extra: { stages, kv: [["tool", step.tool], ["basis", "observed or inferred; never checked"]] }
   };
   const hops = [auth];
-  // Authentication failure and no HTTP answer end at the gateway. A skipped policy stage cannot become
-  // a policy exchange, and a request with no successful tool result cannot become a Tool hop.
-  if (step.observed === "token-rejected" || step.http === null) return hops;
+  // Authentication failure, an unreadable reply and no HTTP answer end at the gateway: none reports
+  // authentication or tool dispatch. A skipped policy stage cannot become a policy exchange.
+  if (step.observed === "token-rejected" || step.observed === "unreadable" || step.http === null) return hops;
   if (step.method === "tools/list") {
     hops.push({
       raw: { kind: "tools-list", from: "gateway", to: "mcp", verdict: step.observed === "allowed" ? "ok" : "error", mock: false, label: step.reason, request, response },

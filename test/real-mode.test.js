@@ -65,7 +65,7 @@ const verdicts = (r) => r.steps.map((s) => s.verdict);
 const finalStepIsTerminalFailure = (result) => {
   const steps = result.steps || [];
   const last = steps.findLast((s) => s.trace);
-  return last && (last.observed === "token-rejected" || last.http === null) && !steps.slice(steps.indexOf(last) + 1).some((s) => s.observed === "allowed");
+  return last && (last.observed === "token-rejected" || last.observed === "unreadable" || last.http === null) && !steps.slice(steps.indexOf(last) + 1).some((s) => s.observed === "allowed");
 };
 function assertRealHops(result, { allowed, refused, held = false } = {}) {
   assert.ok(Array.isArray(result.hops) === true || result.hops === undefined, "the new contract is explicit");
@@ -511,6 +511,23 @@ test("a door network failure ends at the gateway error with no invented policy o
   assert.equal(generated.some((h) => h.kind === "policy-check" || h.kind.startsWith("tool-")), false);
   assertRealHops(j);
   assertTraces(j);
+}));
+
+test("an unrecognized JSON-RPC error on tools/call is unreadable: its error ends at the gateway with no policy or tool hop", withLab({ config: { malformedTools: ["CountTool", "ListIndexTool"] } }, async (l) => {
+  await l.api.real();
+  const j = (await l.api.run("actsub")).json;
+  assert.equal(j.verdict, "unreadable");
+  assert.match(j.summary, /^Unreadable/);
+  assert.equal(j.matches, false);
+  const generated = assertRealHops(j);
+  const unreadable = generated.at(-1);
+  assert.match(unreadable.narrative, /no authentication or dispatch decision was reported/);
+  assert.equal(unreadable.kind, "gateway-check");
+  assert.equal(unreadable.verdict, "error");
+  assert.doesNotMatch(unreadable.narrative, /the Real door answered/);
+  assert.deepEqual(unreadable.response, j.steps.find((step) => step.tool === "ListIndexTool").trace.response, "the terminal gateway hop keeps the call's own redacted response");
+  assert.equal(j.steps.find((step) => step.tool === "ListIndexTool").http, 400);
+  assert.equal(generated.filter((h) => h.kind === "policy-check" || h.kind.startsWith("tool-")).length, 0, "a malformed error cannot claim a policy or tool result");
 }));
 
 test("a door that answers a web page is unreadable, not a pass", withLab({ config: { garbage: true } }, async (l) => {

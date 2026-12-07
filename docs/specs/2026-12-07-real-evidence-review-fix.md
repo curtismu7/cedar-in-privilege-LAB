@@ -1,9 +1,9 @@
 # Real evidence review fix spec
 
-**Status:** draft **Owner:** demo owner
+**Status:** implemented; independent re-review pending **Owner:** demo owner
 
 ## Goal
-Correct three independent-review findings in the local-fake Real evidence path: do not summarize mixed call outcomes as one allow/deny banner; keep token, call, and skipped hops in execution order; and stop terminal holds/refusals without an invented agent reply.
+Correct four independent-review findings in the local-fake Real evidence path: do not summarize mixed call outcomes as one allow/deny banner; keep token, call, and skipped hops in execution order; stop terminal holds/refusals without an invented agent reply; and stop unreadable responses without invented gateway or tool success.
 
 ## Acceptance criteria
 1. Normal mixed `actsub` and `scope` results keep their comparison verdict (`MATCHES`) and summary, with no evidence-level PERMIT/DENY banner.
@@ -17,6 +17,7 @@ Correct three independent-review findings in the local-fake Real evidence path: 
 - Terminal hold/rejected retry: the tool-held/refused hop is final and reveal stops there.
 - Mixed allowed/refused calls: per-call details remain visible without an overall allow/deny claim.
 - Successful hold retry: existing result and retry semantics remain intact.
+- An unreadable terminal HTTP/JSON-RPC call stops at a gateway error with that call's observed redacted response: no authentication, policy or tool-dispatch success is invented. Reply suppression stays the existing run-level terminal-failure guard.
 
 ## Out of scope
 Live Real checks; tenant, door, or policy calls; credentials; vendored/shared component changes; mock `hopsOf` changes; containers, publishing, pins, and status files.
