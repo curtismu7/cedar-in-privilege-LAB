@@ -49,6 +49,7 @@ export function defaultConfig() {
     leak: false,           // the stub echoes the credentials it was sent in its error text (a door that leaks): the lab must redact them
     sse: false,            // answer tools/call as text/event-stream
     garbage: false,        // the PF door answers HTTP 200 with a web page, not JSON-RPC (a proxy or a wrong URL)
+    malformedTools: [],    // tools/call returns an unrecognized JSON-RPC error, never a policy decision or tool result
     ignoreResource: false, // PingFederate serves the token from another token manager even when resource= was sent
     holdMode: "hold",      // hold | inferred (HTTP 200 whose text says pending_approval) | failopen (the call just runs) | refuse | slow
     holdDelayMs: 0,
@@ -116,6 +117,7 @@ export async function startRealStub(overrides = {}) {
     if (msg.method !== "tools/call") return rpc(res, 200, msg.id, { result: {} });
     const tool = msg.params && msg.params.name;
     if (config.slowTools[tool]) await sleep(config.slowTools[tool], res);
+    if (config.malformedTools.includes(tool)) return rpc(res, 400, msg.id, { error: { code: -32000, message: "unrecognized protocol fault" } });
     if (config.grantDenied.includes(tool)) return json(res, 403, { error: "forbidden", error_description: "the grant does not allow this tool" });
     const refusal = evaluate(tool, claims);
     if (refusal) return rpc(res, 400, msg.id, { error: { code: -32600, message: `action denied by policy: ${refusal}${config.leak ? ` (token ${token})` : ""}` } });
