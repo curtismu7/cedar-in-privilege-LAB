@@ -44,6 +44,7 @@ export function defaultConfig() {
     ],
     grantDenied: [],       // a tool in this list is refused at the GRANT: a plain HTTP 403 before any AI policy is evaluated
     deniedScopes: [],      // a requested scope in this list answers 400 invalid_scope
+    emptyTokenReply: false, // PingFederate answers HTTP 200 with no access_token
     pfDelayMs: 0,          // PingFederate answers this late
     slowTools: {},         // { ToolName: ms } the door answers tools/call this late
     leak: false,           // the stub echoes the credentials it was sent in its error text (a door that leaks): the lab must redact them
@@ -81,6 +82,7 @@ export async function startRealStub(overrides = {}) {
     if (scope.split(/\s+/).some((s) => config.deniedScopes.includes(s))) {
       return json(res, 400, { error: "invalid_scope", error_description: config.leak ? `the client ${STUB.clientId} with secret ${STUB.clientSecret} may not request ${scope}` : `the client may not request ${scope}` });
     }
+    if (config.emptyTokenReply) return json(res, 200, { token_type: "Bearer" });
     const resource = config.ignoreResource ? null : form.get("resource");
     const now = Math.floor(Date.now() / 1000);
     const claims = resource
