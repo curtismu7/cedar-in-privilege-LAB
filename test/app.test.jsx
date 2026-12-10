@@ -158,6 +158,21 @@ describe("the page", () => {
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
+  it("the native Story controls send story:view for the shared agent and story docking", async () => {
+    mockFetch();
+    render(<App />);
+    await screen.findByTestId("story-toggle");
+    const views = [];
+    const viewed = (event) => views.push(event.detail.on);
+    window.addEventListener("story:view", viewed);
+    fireEvent.click(screen.getByTestId("story-toggle-story"));
+    expect(screen.getByTestId("story-toggle-story")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("story-toggle-demo"));
+    expect(screen.getByTestId("story-toggle-demo")).toHaveAttribute("aria-pressed", "true");
+    expect(views).toEqual([true, false]);
+    window.removeEventListener("story:view", viewed);
+  });
+
   it("renders the shared TopMenu in the header, with mode, theme, presenter and Reset", async () => {
     mockFetch();
     render(<App />);
@@ -312,14 +327,14 @@ describe("the page", () => {
   it("the set-up guide shows the eight steps with labelled notes, and the IS / IS NOT panel shows both lists", async () => {
     mockFetch();
     render(<App />);
-    fireEvent.click(within(await screen.findByRole("tablist", { name: "Sections" })).getByText("Set up"));
+    fireEvent.click(within(await screen.findByRole("navigation", { name: "Lab sections" })).getByText("Set up"));
     const guide = await screen.findByTestId("setup-guide");
     expect(guide.id).toBe("setup");
     expect(within(guide).getAllByRole("listitem").filter((li) => li.dataset.testid?.startsWith("guide-step-"))).toHaveLength(8);
     expect(within(screen.getByTestId("guide-step-4")).getAllByTestId("label").map((n) => n.textContent)).toEqual(["console text", "UNVERIFIED"]);
     expect(within(screen.getByTestId("guide-step-8")).getAllByTestId("label").map((n) => n.textContent)).toEqual(["console text", "measured", "measured", "console text"]);
     expect(screen.getByTestId("guide-step-8").textContent).toMatch(/one observation, not a propagation time/);
-    fireEvent.click(within(screen.getByRole("tablist", { name: "Sections" })).getByText("Is / Is not"));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Lab sections" })).getByText("Is / Is not"));
     const panel = await screen.findByTestId("is-is-not");
     expect(panel.id).toBe("is");
     expect(within(screen.getByTestId("is-list")).getAllByRole("listitem", { hidden: true })).toHaveLength(5);
@@ -329,50 +344,31 @@ describe("the page", () => {
     expect(labels.filter((l) => l === "measured")).toHaveLength(1);
   });
 
-  it("the nav is a tab list: Agent run is first and the default, every old tab follows it, and only the picked tab's pane is on the page", async () => {
+  it("the shared nav marks Agent run current by default, links every old section, and shows only the picked pane", async () => {
     mockFetch();
     render(<App />);
-    const nav = within(await screen.findByRole("tablist", { name: "Sections" }));
-    expect(nav.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Agent run", "Tour", "Set up", "Is / Is not", "Measured"]);
-    expect(nav.getByRole("tab", { name: "Agent run" }).getAttribute("aria-selected")).toBe("true");
+    const bar = await screen.findByTestId("shell-bar");
+    expect(bar).toHaveClass("shell-bar--std");
+    const nav = within(within(bar).getByRole("navigation", { name: "Lab sections" }));
+    expect(nav.getAllByRole("link").map((t) => t.textContent)).toEqual(["Agent run", "Tour", "Set up", "Is / Is not", "Measured"]);
+    expect(nav.getByRole("link", { name: "Agent run" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("pane-agent").hidden).toBe(false);
     for (const id of ["flow", "setup", "is", "evidence"]) expect(screen.getByTestId(`pane-${id}`).hidden, id).toBe(true);
-    // The Tour's diagram runs the active scenario itself, so it is mounted only while its tab is open.
+    // The Tour's diagram runs the active scenario itself, so it is mounted only while its section is open.
     expect(screen.queryByTestId("flow-sim")).toBeNull();
     for (const [name, id] of [["Tour", "flow"], ["Set up", "setup"], ["Is / Is not", "is"], ["Measured", "evidence"]]) {
-      fireEvent.click(nav.getByRole("tab", { name }));
-      expect(nav.getByRole("tab", { name }).getAttribute("aria-selected"), name).toBe("true");
-      expect(nav.getByRole("tab", { name: "Agent run" }).getAttribute("aria-selected")).toBe("false");
+      fireEvent.click(nav.getByRole("link", { name }));
+      expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      expect(nav.getByRole("link", { name: "Agent run" })).not.toHaveAttribute("aria-current");
       expect(screen.getByTestId(`pane-${id}`).hidden, name).toBe(false);
       expect(screen.getByTestId("pane-agent").hidden, name).toBe(true);
+      expect(window.location.hash).toBe(`#${id}`);
     }
-    fireEvent.click(nav.getByRole("tab", { name: "Tour" }));
+    fireEvent.click(nav.getByRole("link", { name: "Tour" }));
     expect(screen.getByTestId("flow-sim")).toBeTruthy();
-    fireEvent.click(nav.getByRole("tab", { name: "Agent run" }));
+    fireEvent.click(nav.getByRole("link", { name: "Agent run" }));
     expect(screen.queryByTestId("flow-sim")).toBeNull();
-  });
-
-  it("the page tabs follow the tab pattern: arrow keys move, only the selected tab is in the Tab order, every tab names its panel and every panel its tab", async () => {
-    mockFetch();
-    render(<App />);
-    // The mode modal owns the keyboard while it is up (no key reaches the tabs behind it), so a person closes it first.
-    fireEvent.click(await screen.findByTestId("mode-modal-ok"));
-    const list = await screen.findByRole("tablist", { name: "Sections" });
-    const tabs = within(list).getAllByRole("tab");
-    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1]);
-    for (const t of tabs) {
-      const panel = document.getElementById(t.getAttribute("aria-controls"));
-      expect(panel, t.textContent).not.toBeNull();
-      expect(panel.getAttribute("role")).toBe("tabpanel");
-      expect(panel.getAttribute("aria-labelledby")).toBe(t.id);
-    }
-    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
-    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
-    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
-    fireEvent.keyDown(tabs[1], { key: "End" });
-    expect(tabs[4].getAttribute("aria-selected")).toBe("true");
-    fireEvent.keyDown(tabs[4], { key: "ArrowRight" });
-    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("region", { name: "Agent run" })).toBe(screen.getByTestId("pane-agent"));
   });
 
   it("pressing the active scenario button again runs it again", async () => {
@@ -391,8 +387,8 @@ describe("the page", () => {
       history.replaceState(null, "", location.pathname + hash);
       mockFetch();
       const { unmount } = render(<App />);
-      const nav = within(await screen.findByRole("tablist", { name: "Sections" }));
-      expect(nav.getByRole("tab", { name }).getAttribute("aria-selected"), hash).toBe("true");
+      const nav = within(await screen.findByRole("navigation", { name: "Lab sections" }));
+      expect(nav.getByRole("link", { name }).getAttribute("aria-current"), hash).toBe("page");
       unmount();
     }
   });
@@ -402,7 +398,7 @@ describe("the page", () => {
     render(<App />);
     await pick("Two policies, same token");
     await ran();
-    fireEvent.click(within(screen.getByRole("tablist", { name: "Sections" })).getByRole("tab", { name: "Tour" }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Lab sections" })).getByRole("link", { name: "Tour" }));
     const flow = await screen.findByTestId("flow-sim");
     expect(within(flow).getByTestId("diagram-steps")).toBeTruthy();
     expect(within(flow).queryByTestId("run-result")).toBeNull();
@@ -415,9 +411,9 @@ describe("the page", () => {
     render(<App />);
     await pick("No policy: baseline");
     await ran();
-    const nav = within(screen.getByRole("tablist", { name: "Sections" }));
-    fireEvent.click(nav.getByRole("tab", { name: "Set up" }));
-    fireEvent.click(nav.getByRole("tab", { name: "Agent run" }));
+    const nav = within(screen.getByRole("navigation", { name: "Lab sections" }));
+    fireEvent.click(nav.getByRole("link", { name: "Set up" }));
+    fireEvent.click(nav.getByRole("link", { name: "Agent run" }));
     expect(screen.getByTestId("run-calls")).toBeTruthy();
     expect(screen.getAllByTestId("turn").length).toBe(1);
   });
@@ -427,8 +423,13 @@ describe("the page", () => {
     render(<App />);
     await pick("No policy: baseline");
     await ran();
+    const events = [];
+    const started = () => events.push("start-over");
+    window.addEventListener("lab:top-menu-reset", started);
     fireEvent.click(screen.getByTestId("reset"));
     await waitFor(() => expect(screen.queryByTestId("run-calls")).toBeNull());
+    expect(events).toEqual(["start-over"]);
+    window.removeEventListener("lab:top-menu-reset", started);
     expect(calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 

@@ -48,10 +48,13 @@ describe("Help", () => {
     stubFetch({ shelfUrl: null });
     render(<App />);
     const menu = within(await screen.findByTestId("top-menu"));
+    const helpMenu = menu.getByTestId("help-menu");
+    expect(helpMenu.tagName).toBe("BUTTON");
+    expect(screen.queryByTestId("help-dialog")).toBeNull();
+    fireEvent.click(helpMenu);
     const help = menu.getByTestId("help-link");
     expect(help.tagName).toBe("BUTTON");
-    expect(help).toHaveAttribute("aria-label", "Help");
-    expect(screen.queryByTestId("help-dialog")).toBeNull();
+    expect(help).toHaveTextContent("Help for this lab");
     fireEvent.click(help);
     const dialog = await screen.findByTestId("help-dialog");
     for (const s of HELP_SECTIONS) expect(within(dialog).getByRole("heading", { name: s.heading })).toBeInTheDocument();
@@ -59,7 +62,14 @@ describe("Help", () => {
     expect(dialog).toHaveTextContent(/UNVERIFIED/);
     fireEvent.click(within(dialog).getAllByRole("button", { name: /close/i })[0]);
     await waitFor(() => expect(screen.queryByTestId("help-dialog")).toBeNull());
-    fireEvent.click(help);
+    // Opening Help closes this re-exported menu, so reopen it for the Escape path.
+    fireEvent.click(helpMenu);
+    fireEvent.click(menu.getByTestId("help-link"));
+    await screen.findByTestId("help-dialog");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("help-dialog")).toBeNull());
+    fireEvent.click(helpMenu);
+    fireEvent.click(menu.getByTestId("help-link"));
     await screen.findByTestId("help-dialog");
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("help-dialog")).toBeNull());
@@ -69,17 +79,19 @@ describe("Help", () => {
   it("is keyboard accessible: a real button that takes focus, a named dialog, and focus returns to it when the dialog closes", async () => {
     stubFetch({ shelfUrl: null });
     render(<App />);
-    const help = within(await screen.findByTestId("top-menu")).getByTestId("help-link");
-    expect(help.tabIndex).toBeGreaterThanOrEqual(0);
-    help.focus();
-    expect(document.activeElement).toBe(help);
+    const menu = within(await screen.findByTestId("top-menu"));
+    const helpMenu = menu.getByTestId("help-menu");
+    helpMenu.focus();
+    expect(document.activeElement).toBe(helpMenu);
+    fireEvent.click(helpMenu);
+    const help = menu.getByTestId("help-link");
     fireEvent.click(help);
     const dialog = await screen.findByTestId("help-dialog");
     expect(dialog.getAttribute("role") || dialog.querySelector("[role=dialog]")?.getAttribute("role")).toBe("dialog");
     expect(dialog.getAttribute("aria-label") || dialog.querySelector("[aria-label]")?.getAttribute("aria-label")).toBe("Help");
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("help-dialog")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(help));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("help-menu")));
   });
 
   it("says what the lab is in the lab's honest words: simulated, one measured run, not a Cedar engine, nothing about a second agent", () => {
@@ -96,12 +108,14 @@ describe("Help", () => {
 });
 
 describe("version", () => {
-  it("shows the package version in the header", async () => {
+  it("shows the package version in the Help menu", async () => {
     stubFetch({ shelfUrl: null });
     render(<App />);
-    const v = within(await screen.findByTestId("top-menu")).getByTestId("version");
+    const menu = within(await screen.findByTestId("top-menu"));
+    fireEvent.click(menu.getByTestId("help-menu"));
+    const v = menu.getByTestId("version");
     expect(v).toHaveTextContent(`v${pkgVersion}`);
-    expect(v.textContent).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(v.textContent).toMatch(/^What's new in v\d+\.\d+\.\d+$/);
   });
 });
 
@@ -125,7 +139,7 @@ describe("Shelf link", () => {
       await waitFor(() => expect(screen.getByTestId("mode-modal")).toBeTruthy());
       await new Promise((r) => setTimeout(r, 30));
       expect(menu.queryByRole("link", { name: "Shelf" })).toBeNull();
-      expect(menu.getByTestId("help-link")).toBeTruthy();
+      expect(menu.getByTestId("help-menu")).toBeTruthy();
       expect(err).not.toHaveBeenCalled();
       unmount();
       vi.restoreAllMocks();
