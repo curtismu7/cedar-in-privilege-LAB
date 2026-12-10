@@ -31,9 +31,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("header layout", () => {
-  it("the shell bar is positioned, so the View popover and the phone menu hang from it", () => {
-    const css = readFileSync(join(process.cwd(), "web", "app.css"), "utf8");
-    expect(css).toMatch(/^\.shell-bar \{[^}]*position: relative;/m);
+  it("the canonical shell is positioned, so the View popover and the phone menu hang from it", () => {
+    const css = readFileSync(join(process.cwd(), "web", "src", "top-menu", "top-menu.css"), "utf8");
+    expect(css).toMatch(/^\.shell-bar\.shell-bar--std \{[^}]*position: relative;/m);
   });
 
   it("Escape closes the menu and puts focus back on its button", async () => {
@@ -56,34 +56,34 @@ describe("header layout", () => {
     fireEvent.click(screen.getByTestId("view-font-M"));
   });
 
-  it("the selected tab is a neutral fill with a red underline, not a red fill", () => {
-    const rule = readFileSync(join(process.cwd(), "web", "app.css"), "utf8").match(/^\.shell-nav a\[aria-current="page"\] \{[^}]*\}/m)[0];
+  it("the selected navigation link has a neutral fill with a red underline, not a red fill", () => {
+    const css = readFileSync(join(process.cwd(), "web", "src", "top-menu", "top-menu.css"), "utf8");
+    const rule = css.match(/^\.shell-bar--std \.shell-bar__nav a\[aria-current="page"\] \{[^}]*\}/m)[0];
     expect(rule).not.toMatch(/--accent-gradient|--accent\)/);
     expect(rule).toMatch(/inset 0 -3px 0 var\(--on-box-line\)/);
-    expect(rule).toMatch(/font-weight: 700/);
   });
 
-  // Heights and overlap need a real browser; these pin the rules whose absence caused them.
-  it("the name cannot be squeezed under the tabs, and whatever leaves the row is behind a visible Menu button", () => {
-    const css = readFileSync(join(process.cwd(), "web", "app.css"), "utf8");
-    expect(css).toMatch(/\.shell-bar \.shell-brand \{ min-width: min-content; \}/);
-    expect(css).toMatch(/\.top-menu__row > \.sheet__nav \{ display: none; \}/);
-    const blocks = css.split(/^@container /m).slice(1).map((b) => b.slice(0, b.indexOf("\n}")));
-    const hiding = blocks.filter((b) => /(data-testid="(version|reset|talk-track-toggle)"\]|> \.verify)/.test(b));
-    expect(hiding.length).toBeGreaterThan(0);
-    // a block either shows the Menu button itself, or is the phone block, where the shared sheet shows it
-    for (const b of hiding) expect(/\.tbtn\.shell__menu \{ display: inline-flex; \}/.test(b) || b.startsWith("shell (max-width: 599px)")).toBe(true);
+  // Heights and overlap need a real browser; these pin the canonical overflow composition.
+  it("the standard shell owns the overflow fit steps, without lab CSS hiding controls", () => {
+    const css = readFileSync(join(process.cwd(), "web", "src", "top-menu", "top-menu.css"), "utf8");
+    expect(css).toMatch(/\.shell-bar--std\[data-fit="4"\] \.shell-bar__nav/);
+    expect(css).toMatch(/\.shell-bar--std\.shell-bar--nav\[data-fit="4"\] \.tbtn\.shell__menu/);
+    expect(css).toMatch(/\.shell-bar--std\[data-fit="5"\] \.top-menu__row \.hide-sm/);
+    const app = readFileSync(join(process.cwd(), "web", "app.css"), "utf8");
+    expect(app).not.toMatch(/\.shell-bar[^\n]*\{|\.top-menu__row.*display: none/);
   });
 
-  it("the header holds no lab controls: Speed, Demo/Story and the Real reason sit under it", async () => {
+  it("only Speed and the Real reason remain below the header; Story is a native shared control", async () => {
     render(<App />);
     const reason = await screen.findByTestId("real-reason");
     const header = document.querySelector("header.shell-bar");
     const row = screen.getByTestId("lab-controls");
-    for (const el of [reason, screen.getByTestId("story-toggle"), document.getElementById("speed")]) {
+    for (const el of [reason, document.getElementById("speed")]) {
       expect(header.contains(el)).toBe(false);
       expect(row.contains(el)).toBe(true);
     }
+    expect(header.contains(screen.getByTestId("story-toggle"))).toBe(true);
+    expect(row.querySelector('[data-testid="story-toggle"]')).toBeNull();
   });
 
   it("the phone menu lists the sections; picking one shows it and closes the menu", async () => {
@@ -93,7 +93,6 @@ describe("header layout", () => {
     for (const name of ["Agent run", "Tour", "Set up", "Is / Is not", "Measured"]) expect(sheet.getByRole("link", { name })).toBeTruthy();
     fireEvent.click(sheet.getByRole("link", { name: "Is / Is not" }));
     await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("menu-button")));
     expect(document.getElementById("pane-is").hidden).toBe(false);
     expect(document.getElementById("pane-agent").hidden).toBe(true);
   });

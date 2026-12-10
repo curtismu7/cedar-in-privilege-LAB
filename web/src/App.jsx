@@ -1,9 +1,8 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import TopMenu from "./top-menu/TopMenu.jsx";
+import React, { lazy, Suspense, useEffect, useState } from "react";
+import ShellBar from "./top-menu/ShellBar.jsx";
 import { applyFontSize } from "./top-menu/TopMenu.jsx";
-import StoryToggle, { storyKey } from "./story/StoryToggle.jsx";
+import { storyKey } from "./story/StoryToggle.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
-import ShelfLink from "./components/ShelfLink.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import { HELP_SECTIONS } from "./helpContent.js";
@@ -11,7 +10,7 @@ import { TALK_TRACK } from "./talkTrack.js";
 import "./top-menu/top-menu.css";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import FlowSim from "./FlowSim.jsx";
-import AgentRunTab, { tabKeys } from "./AgentRunTab.jsx";
+import AgentRunTab from "./AgentRunTab.jsx";
 import RealRunPanel from "./RealRunPanel.jsx";
 import ScenarioPicker from "./ScenarioPicker.jsx";
 import Evidence from "./Evidence.jsx";
@@ -26,20 +25,15 @@ const TABS = [
   ["evidence", "Measured"]
 ];
 
-// A tab picked in the Menu sheet closes the sheet. The shared menu keeps that state to itself, so its own button is pressed;
-// focus goes to that button, or it would fall to the page with the closed sheet. It is moved after the link's own navigation:
-// a tab whose name is also an element id (setup, is, evidence) otherwise takes the focus away again.
-function closeMenuOnTab(e) {
-  if (!e.target.closest('[data-testid="menu-sheet"] .sheet__nav a')) return;
-  const button = e.currentTarget.querySelector('[data-testid="menu-button"]');
-  button?.click();
-  setTimeout(() => button?.focus(), 0);
-}
+const selectSection = (setSection, id) => {
+  try { window.history.replaceState(null, "", `#${id}`); } catch { /* no address to update */ }
+  setSection(id);
+};
 
 // The version the header shows: package.json's, fixed at build time (vite.config.js).
 const LAB_VERSION = typeof __LAB_VERSION__ === "string" ? __LAB_VERSION__ : null;
 
-// Story mode (shared/story/README.md): the toggle is in the lab-controls row under the header; the walk-through itself is lazy-loaded, so Demo mode never pays for it.
+// Story mode (shared/story/README.md): the shared menu controls it; the walk-through itself is lazy-loaded, so Demo mode never pays for it.
 const STORY_PREFIX = "cip";
 const MODE_LINES = {
   mock: "Everything on this page is simulated: a mock token and a mock door that is not a Cedar engine and decides nothing real. Nothing leaves this machine.",
@@ -87,15 +81,13 @@ export default function App() {
   const [presenter, setPresenter] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [talkOpen, setTalkOpen] = useState(false);
-  // Story mode: on = Demo|Story toggle; toggleKey remounts the toggle so its state matches the view after an Exit.
+  // Story mode stays controlled by App, including an Exit from its overlay.
   const [storyOn, setStoryOn] = useState(() => { try { return localStorage.getItem(storyKey(STORY_PREFIX)) === "story" || new URLSearchParams(window.location.search).has("story"); } catch { return false; } });
-  const [toggleKey, setToggleKey] = useState(0);
   // The section the nav marks as current: follows the link the viewer picked, and the address when it changes.
   // Agent run is the first and default tab (the fleet's standard agent interface); the tabs that were there stay after it, unchanged.
   const SECTIONS = ["agent", "flow", "setup", "is", "evidence"];
   const fromHash = () => (typeof location !== "undefined" && SECTIONS.includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
   const [section, setSection] = useState(() => fromHash() || "agent");
-  const modeBox = useRef(null);
   const [shownCase, setShownCase] = useState(null);   // the case the Case list shows: the Real run panel follows it
   const [modeError, setModeError] = useState(null);
   const [realIncoming, setRealIncoming] = useState(null);   // the result of a chat-started real run, for the panel
@@ -118,7 +110,9 @@ export default function App() {
       if (e.key === "Escape") {
         // An open Menu sheet takes the key: close it, and leave Present as it is.
         const menu = document.querySelector('[data-testid="menu-sheet"]') && document.querySelector('[data-testid="menu-button"]');
-        if (menu) { menu.click(); menu.focus(); } else if (presenter) setPresenter(false);
+        // TopMenu owns and focuses the open sheet. Only handle Escape for this app's presenter mode;
+        // do not click a stale Menu button if the kit's document listener closed it during this same event.
+        if (!menu && presenter) setPresenter(false);
       }
       if (e.key.toLowerCase() === "p" && e.altKey) setPresenter((v) => !v);
     };
@@ -144,7 +138,7 @@ export default function App() {
   const shownInfo = (realCases && shownCase && realCases.find((c) => c.id === shownCase)) || null;
   // The shared TopMenu (byte-pinned) draws the Mode segmented control; the visible reason is linked to the Mock button here.
   useEffect(() => {
-    const mock = modeBox.current && modeBox.current.querySelector('[data-testid="mode-mock"]');
+    const mock = document.querySelector('[data-testid="mode-mock"]');
     if (!mock) return undefined;
     if (realOff) mock.setAttribute("aria-describedby", "real-reason");
     else mock.removeAttribute("aria-describedby");
@@ -168,20 +162,22 @@ export default function App() {
   const reset = async () => {
     setModeError(null);
     const r = await postJson("/api/reset", {});
-    if (r.status !== 200) { setModeError(`Reset did not happen: ${failureText(r.status, r.body)}`); return; }
+    if (r.status !== 200) { setModeError(`Reset did not happen: ${failureText(r.status, r.body)}`); return false; }
     setActiveScenario(null);
     setRealIncoming(null);
     setResetKey((k) => k + 1);
+    try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); } catch { /* a headless test DOM may not dispatch */ }
+    return false;
   };
 
   const onView = (on) => {
     setStoryOn(on);
     try { localStorage.setItem(storyKey(STORY_PREFIX), on ? "story" : "demo"); } catch { /* storage blocked: the choice just does not persist */ }
+    try { window.dispatchEvent(new CustomEvent("story:view", { detail: { on } })); } catch { /* no window events */ }
   };
   // Exit in the Story bar: back to Demo, remembered, and ?story=1 dropped from the address so a reload stays in Demo.
   const leaveStory = () => {
     try { const u = new URL(window.location.href); if (u.searchParams.has("story")) { u.searchParams.delete("story"); window.history.replaceState(null, "", u); } } catch { /* no address to tidy */ }
-    setToggleKey((k) => k + 1);
     onView(false);
   };
 
@@ -200,41 +196,23 @@ export default function App() {
   const data = catalog.data;
   return (
     <div className="app">
-      <header className="shell-bar" onClick={closeMenuOnTab}>
-        <div className="shell-brand">
-          <span className="brand-mark" aria-hidden="true">◆</span>
-          Cedar in Privilege
-        </div>
-        <nav className="shell-nav shell-bar__nav" role="tablist" aria-label="Sections" onKeyDown={tabKeys(SECTIONS, section, (id) => { try { window.history.replaceState(null, "", `#${id}`); } catch { /* no address to update */ } setSection(id); }, (id) => `tab-${id}`)}>
-          {TABS.map(([id, label]) => (
-            <a key={id} href={`#${id}`} role="tab" id={`tab-${id}`} tabIndex={section === id ? 0 : -1} aria-controls={`pane-${id}`} aria-selected={section === id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>
-          ))}
-        </nav>
-        <div className="shell-right" ref={modeBox}>
-          <TopMenu
-            mode={{ value: source === "real" ? "real" : "mock", onChange: (m) => switchMode(m === "real" ? "real" : "mock"), realAvailable: info.data ? info.data.realAvailable !== false : null, realHint: info.data?.realReason || undefined }}
-            theme={{ value: theme, onChange: setTheme }}
-            fontSize={{ value: fontStep, onChange: setFontStep }}
-            present={{ active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (Alt+P)" }}
-            talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
-            help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
-            version={LAB_VERSION}
-            onReset={reset}
-          >
-            {/* The shared menu draws its children twice: in the header row (where this nav is hidden) and in the phone sheet. */}
-            <nav className="sheet__nav" aria-label="Sections">
-              {TABS.map(([id, label]) => (
-                <a key={id} href={`#${id}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>
-              ))}
-            </nav>
-            <ShelfLink headers={workspaceHeaders()} />
-            <VerifyMark id="cedar-in-privilege-lab" headers={workspaceHeaders} />
-          </TopMenu>
-        </div>
-      </header>
-      <div className="accent-rule" aria-hidden="true" />
-      <main>
-        {/* This lab's own controls. They stay out of the header, which holds one row of the family's tools. */}
+      <ShellBar
+        brand={{ mark: "◆", name: "Cedar in Privilege" }}
+        nav={{ items: TABS.map(([id, label]) => ({ id, label })), current: section, onSelect: (id) => selectSection(setSection, id) }}
+        mode={{ value: source === "real" ? "real" : "mock", onChange: (m) => switchMode(m === "real" ? "real" : "mock"), realAvailable: info.data ? info.data.realAvailable !== false : null, realHint: info.data?.realReason || undefined }}
+        demoStory={{ value: storyOn ? "story" : "demo", onChange: (value) => onView(value === "story") }}
+        theme={{ value: theme, onChange: setTheme }}
+        fontSize={{ value: fontStep, onChange: setFontStep }}
+        present={{ active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (Alt+P)" }}
+        talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
+        help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
+        version={LAB_VERSION}
+        onReset={() => { reset(); return false; }}
+        shelf={{ headers: () => workspaceHeaders() }}
+      />
+           <main>
+        <VerifyMark id="cedar-in-privilege-lab" headers={workspaceHeaders} />
+        {/* Lab controls that are not shared menu tools stay below the header. */}
         <div className="lab-controls" data-testid="lab-controls">
           <label className="speed-control" htmlFor="speed">Speed
             <select id="speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
@@ -244,8 +222,7 @@ export default function App() {
               <option value={4}>4×</option>
             </select>
           </label>
-          <StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={onView} />
-          {realOff ? (
+                    {realOff ? (
             <span id="real-reason" className="real-reason" data-testid="real-reason">
               Real needs the owner's local .env: with one, Real runs read-only calls on a live door from this page (act.sub, scope, block and the first step of the hold); without one, nothing live is called and the Measured card shows the 2026-11-16 act.sub record.
             </span>
@@ -271,7 +248,7 @@ export default function App() {
             Agent run keeps its state while another tab is open. The Tour pane is mounted only while it is open: its diagram runs the active
             scenario on its own, so a hidden copy would run it a second time. The hash always names the section itself. */}
         <div className="tab-panes">
-          <div className="tab-pane" id="pane-agent" data-testid={`pane-agent`} role="tabpanel" aria-labelledby="tab-agent" hidden={section !== "agent"}>
+          <div className="tab-pane" id="pane-agent" data-testid={`pane-agent`} role="region" aria-label="Agent run" hidden={section !== "agent"}>
             <section className="card intro intro-compact" data-testid="intro">
               <h1>How Cedar AI policies work in PingOne Privilege.</h1>{" "}
               <p>Cedar is an open-source policy language and specification (<a href={CEDAR_SITE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-site">cedarpolicy.com</a>, <a href={CEDAR_REFERENCE} target="_blank" rel="noopener noreferrer" data-testid="cedar-link-reference">policy language reference</a>), and the language Privilege uses for its AI policies. Pick a use case, then watch what an agent sends to the door and what comes back. Runs are simulated in a mock door unless Mode is Real, which runs four of the cases on a live door. Measured: act.sub on a real tenant (2026-11-16, one agent, one run); scope once on the previous tenant (2026-10-27, one run, not re-run on the current tenant); a real hold's HTTP 403 pending_approval reply on another door (2026-11-25 to 27, approve-and-retry seen once); act.sub again and a blocked tool in this lab's Real mode (2026-12-05, one agent). Everything else is simulated or console text. Each case says which kind it is. More on the Tour tab.</p>
@@ -286,7 +263,7 @@ export default function App() {
             </section>
             <AgentRunTab scenario={activeScenario ? ((data && data.scenarios) || []).find((s) => s.id === activeScenario.id) || activeScenario : null} resetKey={resetKey} speed={speed} org={data && data.org} pressKey={pressKey} scenarios={(data && data.scenarios) || []} cases={(data && data.cases) || []} onPick={setActiveScenario} real={source === "real"} realCases={realCases} onRealResult={setRealIncoming} onRealBusy={setRealBusyCase} realPanel={shownInfo ? <RealRunPanel caseInfo={shownInfo} resetKey={resetKey} incoming={realIncoming} busyCase={realBusyCase} onTaken={() => setRealIncoming(null)} onCalling={setPanelCalling} /> : null} panelCalling={panelCalling} />
           </div>
-          <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="tabpanel" aria-labelledby="tab-flow" hidden={section !== "flow"}>
+          <div className="tab-pane" id="pane-flow" data-testid={`pane-flow`} role="region" aria-label="Tour" hidden={section !== "flow"}>
             {section === "flow" && (
               <>
                 <section className="card intro" data-testid="intro-full">
@@ -302,13 +279,13 @@ export default function App() {
               </>
             )}
           </div>
-          <div className="tab-pane" id="pane-setup" data-testid={`pane-setup`} role="tabpanel" aria-labelledby="tab-setup" hidden={section !== "setup"}>
+          <div className="tab-pane" id="pane-setup" data-testid={`pane-setup`} role="region" aria-label="Set up" hidden={section !== "setup"}>
             <SetupGuide guide={data && data.guide} />
           </div>
-          <div className="tab-pane" id="pane-is" data-testid={`pane-is`} role="tabpanel" aria-labelledby="tab-is" hidden={section !== "is"}>
+          <div className="tab-pane" id="pane-is" data-testid={`pane-is`} role="region" aria-label="Is / Is not" hidden={section !== "is"}>
             <IsIsNot panel={data && data.isIsNot} />
           </div>
-          <div className="tab-pane" id="pane-evidence" data-testid={`pane-evidence`} role="tabpanel" aria-labelledby="tab-evidence" hidden={section !== "evidence"}>
+          <div className="tab-pane" id="pane-evidence" data-testid={`pane-evidence`} role="region" aria-label="Measured" hidden={section !== "evidence"}>
             <Evidence evidence={data && data.evidence} />
           </div>
         </div>

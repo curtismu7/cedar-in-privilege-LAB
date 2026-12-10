@@ -137,8 +137,13 @@ describe("the Mock / Real toggle", () => {
     await waitFor(() => expect(screen.getByTestId("case-select")).toBeTruthy());
     const orig = global.fetch;
     global.fetch = (path, opts) => (path === "/api/reset" ? j({ error: "run_in_progress", message: "a real run is in flight for this workspace" }, 409) : orig(path, opts));
+    let startOver = false;
+    const started = () => { startOver = true; };
+    window.addEventListener("lab:top-menu-reset", started);
     fireEvent.click(screen.getByTestId("reset"));
     await waitFor(() => expect(screen.getByTestId("mode-error").textContent).toMatch(/Reset did not happen: a real run is in flight/));
+    expect(startOver).toBe(false);
+    window.removeEventListener("lab:top-menu-reset", started);
     expect(srv.calls.length).toBeGreaterThan(0);
   });
 });
